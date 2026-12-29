@@ -1,5 +1,12 @@
 name: K60E parallel build experiment
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      reuse_run:
+        description: Optional earlier run ID with unexpired revision lists (skip the overlay matrix)
+        type: string
+        default: ''
+        required: false
 permissions:
   contents: read
   actions: read
@@ -8,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   overlay:
-    if: github.event.repository.private == false
+    if: github.event.repository.private == false && !inputs.reuse_run
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -70,6 +77,7 @@ jobs:
           bash port/setup-ubuntu.sh
           bash ci/space.sh
       - name: Wait up to five minutes for revision lists
+        if: inputs.reuse_run == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -82,12 +90,19 @@ jobs:
           done
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.reuse_run || github.run_id }}
           pattern: worker-*
           merge-multiple: true
           path: workers
       - name: Sync and build AviumUI for rembrandt
+        env:
+          REUSE_RUN: ${{ inputs.reuse_run }}
         run: |
           set -o pipefail
+          if [[ -n "$REUSE_RUN" ]]; then
+            for i in {0..17}; do test -s "workers/pins-$i.json"; done
+          fi
           bash ci/rom.sh 2>&1 | tee "$RUNNER_TEMP/rom.log"
       - name: Record available space and RAM
         if: always()
@@ -101,6 +116,7 @@ jobs:
           path: |
             ${{ runner.temp }}/rom.log
             ${{ runner.temp }}/inputs.xml
+            ${{ runner.temp }}/resolved.xml
           retention-days: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: success()

@@ -10,16 +10,17 @@ import xml.etree.ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
 PROJECTS = {p.get("path"): p for p in ET.parse(HERE / "rembrandt.xml").findall("project")}
-PATCHES = {
-    "device/xiaomi/rubens": "rubens",
-    "device/xiaomi/mt6895-common": "mt6895",
-    "vendor/xiaomi/mt6895-common": "vendor",
-}
+PATCHES = [
+    ("device/xiaomi/rubens", "rubens"),
+    ("device/xiaomi/mt6895-common", "mt6895"),
+    ("vendor/xiaomi/mt6895-common", "vendor"),
+    ("vendor/xiaomi/mt6895-common", "formatter"),
+]
 FILES = {
     "device/xiaomi/rubens": "AndroidProducts.mk lineage_rembrandt.mk device.mk BoardConfig.mk rembrandt/BoardConfig.mk modules/rembrandt/modules.load.vendor_boot modules/rembrandt/modules.load.recovery",
     "device/xiaomi/mt6895-common": "BoardConfigCommon.mk mt6895.mk init/fstab.mt6895 camera-provider/Android.bp",
     "vendor/xiaomi/rubens": "rubens-vendor.mk BoardConfigVendor.mk",
-    "vendor/xiaomi/mt6895-common": "mt6895-common-vendor.mk BoardConfigVendor.mk",
+    "vendor/xiaomi/mt6895-common": "mt6895-common-vendor.mk BoardConfigVendor.mk Android.bp",
     "vendor/mediatek/ims": "ims.mk ims-vendor.mk",
     "hardware/mediatek": "frameworks/mediatek-frameworks.mk wlan/wifi_hal/Android.bp wlan/Android.bp vintf/mediatek_framework_compatibility_matrix.xml",
     "hardware/xiaomi": "vintf/xiaomi_framework_compatibility_matrix.xml aidl/fingerprint/Android.bp",
@@ -90,7 +91,7 @@ def prepare(root, synced):
         for f in FILES[path].split():
             require((root / path / f).is_file(), f"Missing {path}/{f}")
 
-    for path, label in PATCHES.items():
+    for path, label in PATCHES:
         patch = str(HERE / "patches" / (label + ".patch"))
         cmd = ["git", "apply"]
         cwd = root / path
@@ -107,6 +108,18 @@ def prepare(root, synced):
     contains("kernel/xiaomi/mt6895/arch/arm64/configs/vendor/rembrandt.config", "CONFIG_TARGET_PRODUCT_REMBRANDT=y")
     contains("device/xiaomi/mt6895-common/BoardConfigCommon.mk", "vendor/$(PRODUCT_DEVICE).config", "BOARD_WLAN_DEVICE := MediaTek")
     contains("vendor/xiaomi/rubens/rubens-vendor.mk", "rembrandtimx582")
+    # Both MediaTek codecs link libformatter.so. Only the Soong module name
+    # changes to avoid the host Rust library of the same name.
+    vendor = root / "vendor/xiaomi/mt6895-common"
+    bp = (vendor / "Android.bp").read_text()
+    for codec in ("libcodec2_mtk_vdec", "libcodec2_mtk_venc"):
+        _, found, tail = bp.partition(f'name: "{codec}",')
+        block = tail.partition("\n}")[0]
+        require(found and '"libformatter_mtk"' in block and '"libformatter"' not in block,
+                f"Incorrect formatter dependency in {codec}")
+    contains("vendor/xiaomi/mt6895-common/Android.bp", 'name: "libformatter_mtk",\n    stem: "libformatter",',
+             '"proprietary/vendor/lib64/libformatter.so"')
+    contains("vendor/xiaomi/mt6895-common/mt6895-common-vendor.mk", "libformatter_mtk")
     contains("vendor/mediatek/ims/ims.mk", "hardware/lineage/compat/frameworks/compat.mk",
              "hardware/mediatek/frameworks/mediatek-frameworks.mk")
     contains("hardware/mediatek/wlan/Android.bp", "libwifi-hal-mediatek")

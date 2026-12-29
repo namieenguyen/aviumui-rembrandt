@@ -22,7 +22,11 @@ python3 "$work/port/prepare.py" --apply .
 df -h .
 sync_part
 python3 "$work/port/prepare.py" --apply .
-df -h .
+bash "$work/ci/snapshot.sh"
+# Match the standalone kernel's lower-memory link strategy on this runner.
+sed -i 's/^CONFIG_LTO_CLANG_FULL=y$/CONFIG_LTO_CLANG_THIN=y/' kernel/xiaomi/mt6895/arch/arm64/configs/gki_defconfig
+grep -x 'CONFIG_LTO_CLANG_THIN=y' kernel/xiaomi/mt6895/arch/arm64/configs/gki_defconfig
+export CCACHE_DISABLE=1
 set +e
 source build/envsetup.sh || exit 1
 lunch lineage_rembrandt-cp4a-userdebug || exit 1

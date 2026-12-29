@@ -1,0 +1,42 @@
+--- a/mt6895-common-vendor.mk
++++ b/mt6895-common-vendor.mk
+@@ -275,7 +275,7 @@
+     libdre \
+     libfile_op \
+     libforkexecwrap \
+-    libformatter \
++    libformatter_mtk \
+     libfvaudio \
+     libged \
+     libgpu_aux \
+--- a/Android.bp
++++ b/Android.bp
+@@ -2178,7 +2178,7 @@
+                 "proprietary/vendor/lib64/libcodec2_mtk_vdec.so",
+             ],
+             shared_libs: [
+-                "libformatter",
++                "libformatter_mtk",
+                 "libdpframework",
+                 "android.hardware.graphics.bufferqueue@2.0",
+                 "libui",
+@@ -2229,7 +2229,7 @@
+                 "proprietary/vendor/lib64/libcodec2_mtk_venc.so",
+             ],
+             shared_libs: [
+-                "libformatter",
++                "libformatter_mtk",
+                 "libdpframework",
+                 "android.hardware.graphics.bufferqueue@2.0",
+                 "libui",
+@@ -2886,7 +2886,9 @@
+ }
+ 
+ cc_prebuilt_library_shared {
+-    name: "libformatter",
++    // Android 17 also has a host-only Rust module named libformatter.
++    name: "libformatter_mtk",
++    stem: "libformatter",
+     owner: "xiaomi",
+     strip: {
+         none: true,
