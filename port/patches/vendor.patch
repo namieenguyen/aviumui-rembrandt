@@ -1,0 +1,10 @@
+--- a/mt6895-common-vendor.mk
++++ b/mt6895-common-vendor.mk
+@@ -381,7 +381,6 @@
+     libvow_ap_test_hh \
+     libvow_ap_test_nn \
+     libwifi-hal-mtk \
+-    libwifi-hal-wrapper \
+     libwpfa \
+     libwvhidl \
+     libwvkeybox \

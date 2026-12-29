@@ -1,0 +1,69 @@
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -164,7 +164,6 @@
+ 
+ # Verified Boot
+ BOARD_AVB_ENABLE := true
+-BOARD_AVB_MAKE_VBMETA_IMAGE_ARGS += --flags 3
+ BOARD_AVB_RECOVERY_KEY_PATH := external/avb/test/data/testkey_rsa4096.pem
+ BOARD_AVB_RECOVERY_ALGORITHM := SHA256_RSA4096
+ BOARD_AVB_RECOVERY_ROLLBACK_INDEX := 1
+@@ -186,12 +185,9 @@
+ BOARD_VNDK_VERSION := current
+ 
+ # Wi-Fi
+-# uwu bringup (A17): 上游 lineage-24 不再设置 BOARD_WLAN_DEVICE，Wi-Fi 走 vendor AIDL HAL
+-# BOARD_WLAN_DEVICE := MediaTek
++# Android 17 QPR2 frameworks/opt/net/wifi selects libwifi-hal-mediatek.
++BOARD_WLAN_DEVICE := MediaTek
+ WPA_SUPPLICANT_VERSION := VER_0_8_X
+-# uwu bringup (A17): 上游 lineage-24 已移除 MTK wpa 私有驱动库
+-# BOARD_HOSTAPD_PRIVATE_LIB := lib_driver_cmd_mt66xx
+-# BOARD_WPA_SUPPLICANT_PRIVATE_LIB := $(BOARD_HOSTAPD_PRIVATE_LIB)
+ BOARD_WPA_SUPPLICANT_DRIVER := NL80211
+ BOARD_HOSTAPD_DRIVER := $(BOARD_WPA_SUPPLICANT_DRIVER)
+ WIFI_DRIVER_FW_PATH_PARAM := "/dev/wmtWifi"
+--- a/mt6895.mk
++++ b/mt6895.mk
+@@ -205,8 +205,6 @@
+     WifiResOverlayMT6895
+ 
+ PRODUCT_PACKAGES += \
+-    LineageApertureOverlayMT6895 \
+-    LineageSDKOverlayMT6895 \
+     LineageSettingsOverlayMT6895 \
+     LineageSystemUIOverlayMT6895 \
+     LineageDialerMT6895
+@@ -291,23 +289,15 @@
+ PRODUCT_COPY_FILES += \
+     $(COMMON_PATH)/configs/powerhint.json:$(TARGET_COPY_OUT_VENDOR)/etc/powerhint.json
+ 
+-$(call soong_config_set_bool,mediatek_wifi_hal,use_pre_u_qpr2_struct,true)
+-$(call soong_config_set_bool,mediatek_wifi_hal,use_pre_baklava_qpr0_struct,false)
+-
+ PRODUCT_PACKAGES += \
+     wpa_supplicant \
+     hostapd \
+-    libwifi-hal-wrapper \
+     android.hardware.wifi-service \
+     wlan_assistant
+ 
+ $(call soong_config_set,power_libperfmgr,mode_extension_lib,//$(LOCAL_PATH):libperfmgr-ext-xiaomi)
+ 
+-# IMS / MTK telephony frameworks (boot classpath)
+-$(call inherit-product, hardware/lineage/compat/frameworks/compat.mk)
+-$(call inherit-product, hardware/mediatek/frameworks/mediatek-frameworks.mk)
+-
+-
++# vendor/mediatek/ims/ims.mk already inherits both telephony frameworks.
+ 
+ # Power-off Alarm
+ PRODUCT_PACKAGES += \
+@@ -338,6 +328,7 @@
+     hardware/google/interfaces \
+     hardware/lineage/interfaces/power-libperfmgr \
+     hardware/mediatek \
++    hardware/mediatek/wlan/wifi_hal \
+     hardware/mediatek/libion_mtk \
+     hardware/mediatek/libmtkperf_client \
+     hardware/xiaomi

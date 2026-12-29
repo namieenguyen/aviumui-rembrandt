@@ -1,0 +1,71 @@
+name: AviumUI 17.2 for Redmi K60E
+run-name: Rembrandt · ${{ inputs.task }}
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Choose a validation level
+        type: choice
+        options: [check, graph, build]
+        default: check
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate shell scripts and test patches on upstream sources
+        run: |
+          for script in build-rembrandt.sh port/*.sh; do bash -n "$script"; done
+          bash build-rembrandt.sh 17.2 check
+
+  compile:
+    needs: check
+    if: inputs.task != 'check'
+    runs-on: ${{ vars.AVIUM_RUNNER || 'avium-builder' }}
+    timeout-minutes: 1440
+    concurrency:
+      group: avium-rembrandt-compile
+      cancel-in-progress: false
+    env:
+      BUILD_ROOT: ${{ vars.AVIUM_BUILD_ROOT }}
+      BUILD_JOBS: ${{ vars.AVIUM_BUILD_JOBS || '8' }}
+      ARTIFACT_NAME: k60e-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare an ephemeral GitHub-hosted Ubuntu builder
+        if: runner.environment == 'github-hosted'
+        run: bash port/setup-ubuntu.sh
+      - name: Sync sources and run the Android build
+        env:
+          ARTIFACT_DIR: ${{ runner.temp }}/${{ env.ARTIFACT_NAME }}
+          TASK: ${{ inputs.task }}
+        run: |
+          set -o pipefail
+          bash build-rembrandt.sh 17.2 "$TASK" 2>&1 | tee "$RUNNER_TEMP/rembrandt.log"
+      - name: Save build log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rembrandt-log
+          path: ${{ runner.temp }}/rembrandt.log
+          retention-days: 5
+          if-no-files-found: warn
+      - name: Save unofficial OTA, checksums, images and source revisions
+        if: success() && inputs.task == 'build'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: AviumUI-17.2-rembrandt-unofficial
+          path: ${{ runner.temp }}/${{ env.ARTIFACT_NAME }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

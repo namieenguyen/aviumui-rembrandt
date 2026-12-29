@@ -1,0 +1,50 @@
+--- a/AndroidProducts.mk
++++ b/AndroidProducts.mk
+@@ -4,6 +4,4 @@
+ # SPDX-License-Identifier: Apache-2.0
+ #
+ 
+-PRODUCT_MAKEFILES := \
+-    $(LOCAL_DIR)/lineage_rembrandt.mk \
+-    $(LOCAL_DIR)/uwu_rubens.mk
++PRODUCT_MAKEFILES := $(LOCAL_DIR)/lineage_rembrandt.mk
+--- a/lineage_rembrandt.mk
++++ b/lineage_rembrandt.mk
+@@ -8,11 +8,22 @@
+ $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
+ $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
+ 
++# Set before inheriting either device or platform defaults.
++AVIUM_MAINTAINER := Local
++AVIUM_IS_OFFICIAL := false
++AVIUM_SETTINGS_SOC_MODEL_NAME := MediaTek Dimensity 8200
++AVIUM_SETTINGS_DEVICE_CODENAME := Redmi K60E
++AVIUM_FORCE_SET_FAKE_PROP := false
++WITH_GMS := false
++# The K60E fstab supports EROFS. Avoid the common tree's large ext4 reserves.
++PRODUCT_SYSTEM_PARTITIONS_FILE_SYSTEM_TYPE := erofs
++WITHOUT_RESERVED_SIZE := true
++
+ # Inherit from device makefile.
+ $(call inherit-product, device/xiaomi/rubens/device.mk)
+ 
+-# Inherit LineageOS product
+-$(call inherit-product, vendor/lineage/config/common_full_phone.mk)
++# AviumUI 17.2 provides its own phone configuration.
++$(call inherit-product, vendor/avium/config/common_full_phone.mk)
+ 
+ PRODUCT_NAME := lineage_rembrandt
+ PRODUCT_DEVICE := rembrandt
+@@ -28,11 +39,3 @@
+     DeviceProduct=$(PRODUCT_SYSTEM_NAME) \
+     SystemDevice=$(PRODUCT_SYSTEM_NAME) \
+     SystemName=$(PRODUCT_SYSTEM_NAME)
+-
+-# AviumUI configs
+-AVIUM_MAINTAINER := 莫名其妙2333 & InvalidName
+-AVIUM_SETTINGS_SOC_MODEL_NAME := Mediatek Dimensity 8200
+-AVIUM_SETTINGS_DEVICE_CODENAME := Redmi K60E
+-AVIUM_IS_OFFICIAL := true
+-WITH_GMS := true
+-AVIUM_FORCE_SET_FAKE_PROP := true
+\ No newline at end of file

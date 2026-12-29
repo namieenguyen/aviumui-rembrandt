@@ -1,0 +1,138 @@
+"""Apply the K60E port to a synced tree, or test it against upstream files only."""
+import argparse
+import concurrent.futures
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+
+HERE = Path(__file__).resolve().parent
+PROJECTS = {p.get("path"): p for p in ET.parse(HERE / "rembrandt.xml").findall("project")}
+PATCHES = {
+    "device/xiaomi/rubens": "rubens",
+    "device/xiaomi/mt6895-common": "mt6895",
+    "vendor/xiaomi/mt6895-common": "vendor",
+}
+FILES = {
+    "device/xiaomi/rubens": "AndroidProducts.mk lineage_rembrandt.mk device.mk BoardConfig.mk rembrandt/BoardConfig.mk modules/rembrandt/modules.load.vendor_boot modules/rembrandt/modules.load.recovery",
+    "device/xiaomi/mt6895-common": "BoardConfigCommon.mk mt6895.mk init/fstab.mt6895 camera-provider/Android.bp",
+    "vendor/xiaomi/rubens": "rubens-vendor.mk BoardConfigVendor.mk",
+    "vendor/xiaomi/mt6895-common": "mt6895-common-vendor.mk BoardConfigVendor.mk",
+    "vendor/mediatek/ims": "ims.mk ims-vendor.mk",
+    "hardware/mediatek": "frameworks/mediatek-frameworks.mk wlan/wifi_hal/Android.bp wlan/Android.bp vintf/mediatek_framework_compatibility_matrix.xml",
+    "hardware/xiaomi": "vintf/xiaomi_framework_compatibility_matrix.xml aidl/fingerprint/Android.bp",
+    "device/mediatek/sepolicy_vndr": "SEPolicy.mk",
+    "kernel/xiaomi/mt6895": "arch/arm64/configs/gki_defconfig arch/arm64/configs/vendor/xiaomi_mt6895.config arch/arm64/configs/vendor/rembrandt.config",
+}
+PLATFORM = {
+    "vendor/avium": ("android_vendor_avium", "config/common_full_phone.mk config/version.mk vars/aosp_target_release build/tasks/bacon.mk"),
+    "build/make": ("android_build", "core/config.mk envsetup.sh"),
+    "hardware/lineage/compat": ("android_hardware_lineage_compat", "frameworks/compat.mk"),
+    "packages/resources/devicesettings": ("android_packages_resources_devicesettings", "Android.bp"),
+}
+
+
+def download(job):
+    url, dest = job
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=35) as response:
+                dest.write_bytes(response.read())
+            return
+        except OSError as error:
+            if attempt == 2:
+                raise RuntimeError(f"Could not download {url}") from error
+            time.sleep(2 ** attempt)
+
+
+def fetch(root):
+    jobs = []
+    for path, project in PROJECTS.items():
+        base = f"https://raw.githubusercontent.com/{project.get('name')}/{project.get('revision')}"
+        jobs.extend((f"{base}/{f}", root / path / f) for f in FILES[path].split())
+    for path, (repo, files) in PLATFORM.items():
+        base = f"https://raw.githubusercontent.com/AviumUI/{repo}/avium-17.2"
+        jobs.extend((f"{base}/{f}", root / path / f) for f in files.split())
+    for f in ["default.xml", "snippets/avium.xml", "snippets/lineage.xml", "snippets/remove.xml"]:
+        jobs.append((f"https://raw.githubusercontent.com/AviumUI/android_manifests/avium-17.2/{f}",
+                     root / ".repo/manifests" / f))
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        list(pool.map(download, jobs))
+    print(f"Fetched {len(jobs)} upstream files for a source check.")
+
+
+def prepare(root, synced):
+    def require(ok, message):
+        if not ok:
+            raise SystemExit(message)
+
+    def contains(path, *strings):
+        data = (root / path).read_text()
+        for token in strings:
+            require(token in data, f"{path} is missing {token!r}")
+
+    require(PROJECTS.keys() == FILES.keys(), "Unexpected local manifest projects")
+    base = root / ".repo/manifests"
+    manifest = ET.parse(base / "default.xml")
+    require(manifest.find("default").get("revision") == "android17-qpr2-release",
+            "Unexpected AOSP revision")
+    paths = {p.get("path") for doc in [manifest] + [ET.parse(base / i.get("name")) for i in manifest.findall("include")]
+             for p in doc.findall("project")}
+    require(not paths.intersection(PROJECTS), "Upstream now defines a local project")
+    require(paths.issuperset(PLATFORM), "Missing platform dependencies")
+    for path, project in PROJECTS.items():
+        if synced:
+            head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root / path, text=True).strip()
+            require(head == project.get("revision"), f"Wrong revision in {path}")
+        for f in FILES[path].split():
+            require((root / path / f).is_file(), f"Missing {path}/{f}")
+
+    for path, label in PATCHES.items():
+        patch = str(HERE / "patches" / (label + ".patch"))
+        cmd = ["git", "apply"]
+        cwd = root / path
+        if subprocess.run(cmd + ["--reverse", "--check", patch], cwd=cwd,
+                          stderr=subprocess.DEVNULL).returncode:
+            subprocess.run(cmd + ["--check", patch], cwd=cwd, check=True)
+            subprocess.run(cmd + [patch], cwd=cwd, check=True)
+
+    contains("device/xiaomi/rubens/lineage_rembrandt.mk", "PRODUCT_DEVICE := rembrandt",
+             "PRODUCT_MODEL := 22122RK93C", "vendor/avium/config/common_full_phone.mk",
+             "AVIUM_IS_OFFICIAL := false", "WITH_GMS := false")
+    contains("device/xiaomi/rubens/rembrandt/BoardConfig.mk", "include device/xiaomi/rubens/BoardConfig.mk")
+    contains("device/xiaomi/rubens/BoardConfig.mk", "modules/rembrandt/modules.load.vendor_boot")
+    contains("kernel/xiaomi/mt6895/arch/arm64/configs/vendor/rembrandt.config", "CONFIG_TARGET_PRODUCT_REMBRANDT=y")
+    contains("device/xiaomi/mt6895-common/BoardConfigCommon.mk", "vendor/$(PRODUCT_DEVICE).config", "BOARD_WLAN_DEVICE := MediaTek")
+    contains("vendor/xiaomi/rubens/rubens-vendor.mk", "rembrandtimx582")
+    contains("vendor/mediatek/ims/ims.mk", "hardware/lineage/compat/frameworks/compat.mk",
+             "hardware/mediatek/frameworks/mediatek-frameworks.mk")
+    contains("hardware/mediatek/wlan/Android.bp", "libwifi-hal-mediatek")
+    contains("packages/resources/devicesettings/Android.bp", "org.lineageos.settings.resources")
+    contains("vendor/avium/vars/aosp_target_release", "cp4a")
+    contains("vendor/avium/config/version.mk", "AVIUM_MAJOR_VERSION := 17", "AVIUM_MINOR_VERSION := 2")
+    contains("vendor/avium/build/tasks/bacon.mk", "bacon:")
+    contains("build/make/core/config.mk", "vendor/avium/config/BoardConfigAvium.mk")
+    for path, needles in {
+        "device/xiaomi/rubens/AndroidProducts.mk": ["uwu_rubens"],
+        "device/xiaomi/rubens/lineage_rembrandt.mk": ["vendor/lineage/"],
+        "device/xiaomi/mt6895-common/mt6895.mk": ["LineageSDKOverlay", "LineageApertureOverlay", "libwifi-hal-wrapper"],
+        "vendor/xiaomi/mt6895-common/mt6895-common-vendor.mk": ["libwifi-hal-wrapper"],
+    }.items():
+        require(not any(n in (root / path).read_text() for n in needles), f"Stale reference in {path}")
+    print("K60E patch and dependency checks passed. Compilation and boot are separate tests.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--apply", type=Path, metavar="SYNCED_ANDROID_ROOT")
+    args = parser.parse_args()
+    if args.apply:
+        prepare(args.apply.resolve(), True)
+    else:
+        with tempfile.TemporaryDirectory() as directory:
+            tree = Path(directory)
+            fetch(tree)
+            prepare(tree, False)

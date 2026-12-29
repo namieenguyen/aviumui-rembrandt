@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!-- The avium-17.2 parent manifest defines github as https://github.com/. -->
+  <project remote="github" path="device/xiaomi/rubens" name="ProjectRubens/device_xiaomi_rubens" revision="9686fd7a2cfdd481aadfe2cf28bb35cbe246ddd1" upstream="refs/heads/uwu-17" />
+  <project remote="github" path="device/xiaomi/mt6895-common" name="ProjectRubens/device_xiaomi_mt6895-common" revision="4f6014cd33b633d5a2a9f6644a21303af686ffb8" upstream="refs/heads/uwu-17" />
+  <project remote="github" path="vendor/xiaomi/rubens" name="ProjectRubens/vendor_xiaomi_rubens" revision="93ae61a83fa9d58c767f67a0781f9bd84468ef0b" upstream="refs/heads/uwu-17" clone-depth="1" />
+  <project remote="github" path="vendor/xiaomi/mt6895-common" name="ProjectRubens/vendor_xiaomi_mt6895-common" revision="3a17cd09df8643deded9c10810869ae82f7fb9d8" upstream="refs/heads/uwu-17" clone-depth="1" />
+  <project remote="github" path="vendor/mediatek/ims" name="ProjectRubens/vendor_mediatek_ims" revision="0349ba4b816dc6122a2ce551ef6498fe3766b302" upstream="refs/heads/uwu-17" />
+  <project remote="github" path="hardware/mediatek" name="LineageOS/android_hardware_mediatek" revision="18ef5b3e74acc0ddd67345da5a2cc88bde9c923c" upstream="refs/heads/lineage-24.0" />
+  <project remote="github" path="hardware/xiaomi" name="LineageOS/android_hardware_xiaomi" revision="c10a0ed2a107e3bb366f9997e1905610d9a18eae" upstream="refs/heads/lineage-24.0" />
+  <project remote="github" path="device/mediatek/sepolicy_vndr" name="LineageOS/android_device_mediatek_sepolicy_vndr" revision="7768689a093f4559d17a3152e84311f1716237f1" upstream="refs/heads/lineage-24.0" />
+  <!-- Reuse the K60E kernel, pending validation on Android 17 QPR2. -->
+  <project remote="github" path="kernel/xiaomi/mt6895" name="AviumUI-Devices/kernel_xiaomi_mt6895" revision="d0ec41fceb1db4f793dc778591d573a71437409f" upstream="refs/heads/avium-16.2" clone-depth="1" />
+</manifest>

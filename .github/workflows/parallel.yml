@@ -1,0 +1,112 @@
+name: K60E parallel build experiment
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: rembrandt-parallel
+  cancel-in-progress: false
+jobs:
+  overlay:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 18
+      matrix:
+        index: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Pin a portion of the platform and compile a device overlay
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+          INDEX: ${{ matrix.index }}
+        run: |
+          git clone -q --depth 1 -b avium-17.2 https://github.com/AviumUI/android_manifests manifests
+          python3 ci/parallel.py "$INDEX" manifests result
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: worker-${{ matrix.index }}
+          path: result/
+          retention-days: 1
+          if-no-files-found: error
+  kernel:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build K60E kernel, device trees and modules
+        run: |
+          set -o pipefail
+          bash ci/kernel.sh 2>&1 | tee "$RUNNER_TEMP/kernel.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: rembrandt-kernel-experiment
+          retention-days: 1
+          path: |
+            ${{ runner.temp }}/kernel.log
+            ${{ runner.temp }}/kbuild/rembrandt.config
+            ${{ runner.temp }}/kbuild/modules-built.txt
+            ${{ runner.temp }}/kbuild/arch/arm64/boot/Image.gz
+            ${{ runner.temp }}/kbuild/arch/arm64/boot/dts/vendor/mediatek/mt6895.dtb
+  rom:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Set up compressed ephemeral Android checkout
+        run: |
+          bash port/setup-ubuntu.sh
+          bash ci/space.sh
+      - name: Wait up to five minutes for revision lists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p workers
+          for i in {1..20}; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '[.artifacts[] | select(.name | startswith("worker-"))] | length')
+            echo "$count of 18 workers ready"
+            if [[ $count == 18 ]]; then break; fi
+            sleep 15
+          done
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: worker-*
+          merge-multiple: true
+          path: workers
+      - name: Sync and build AviumUI for rembrandt
+        run: |
+          set -o pipefail
+          bash ci/rom.sh 2>&1 | tee "$RUNNER_TEMP/rom.log"
+      - name: Record available space and RAM
+        if: always()
+        run: |
+          df -h "$RUNNER_TEMP" "$RUNNER_TEMP/android" || true
+          free -h
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: rembrandt-compile-report
+          path: |
+            ${{ runner.temp }}/rom.log
+            ${{ runner.temp }}/inputs.xml
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          name: rembrandt-unsigned-development-build
+          path: ${{ runner.temp }}/android/out/target/product/rembrandt/AviumUI-17.2.*-rembrandt-*-Unofficial-Vanilla.zip*
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
