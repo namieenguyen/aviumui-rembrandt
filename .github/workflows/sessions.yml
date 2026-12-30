@@ -1,0 +1,79 @@
+name: K60E split ROM build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rembrandt-parallel
+  cancel-in-progress: false
+jobs:
+  verify-save:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sample: ${{ steps.sample.outputs.name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build a small Ninja project
+        id: sample
+        run: |
+          npm ci --prefix .github/actions/checkpoint --ignore-scripts --no-audit --no-fund
+          command -v ninja || sudo apt-get install -y ninja-build
+          mkdir "$RUNNER_TEMP/android"
+          bash ci/test-checkpoint.sh save
+          echo "name=k60e-test-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/checkpoint
+        env:
+          CHECKPOINT_TEST: 'true'
+        with:
+          mode: save
+          checkpoint: ${{ steps.sample.outputs.name }}
+  verify-restore:
+    needs: verify-save
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          npm ci --prefix .github/actions/checkpoint --ignore-scripts --no-audit --no-fund
+          command -v ninja || sudo apt-get install -y ninja-build
+          mkdir "$RUNNER_TEMP/android"
+      - uses: ./.github/actions/checkpoint
+        env:
+          CHECKPOINT_TEST: 'true'
+        with:
+          mode: restore
+          checkpoint: ${{ needs.verify-save.outputs.sample }}
+      - name: Verify integrity and incremental build on a fresh runner
+        run: bash ci/test-checkpoint.sh restore
+  first:
+    needs: verify-restore
+    uses: ./.github/workflows/rom-session.yml
+    with:
+      session: 1
+  second:
+    needs: first
+    if: needs.first.outputs.checkpoint != ''
+    uses: ./.github/workflows/rom-session.yml
+    with:
+      session: 2
+      previous: ${{ needs.first.outputs.checkpoint }}
+  third:
+    needs: second
+    if: needs.second.outputs.checkpoint != ''
+    uses: ./.github/workflows/rom-session.yml
+    with:
+      session: 3
+      previous: ${{ needs.second.outputs.checkpoint }}
+  fourth:
+    needs: third
+    if: needs.third.outputs.checkpoint != ''
+    uses: ./.github/workflows/rom-session.yml
+    with:
+      session: 4
+      previous: ${{ needs.third.outputs.checkpoint }}

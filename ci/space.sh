@@ -5,6 +5,9 @@ set -euo pipefail
 df -h /
 # Retire unused VM SDKs only on this job. Android supplies its own toolchains.
 sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+sudo rm -rf -- /usr/share/swift /usr/local/lib/android/ndk /usr/local/share/boost \
+  /opt/microsoft/powershell /opt/hostedtoolcache/{Ruby,Python,go,Java_Temurin-Hotspot_jdk} \
+  /usr/local/share/chromium /usr/local/share/powershell /opt/google/chrome /opt/microsoft/msedge
 sudo apt-get install -y btrfs-progs
 mkdir "$RUNNER_TEMP/android"
 # Keep headroom for the host OS, logs, and low-memory compilation.

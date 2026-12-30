@@ -1,0 +1,12 @@
+name: Android output checkpoint
+description: Transfer the out directory between trusted jobs in this run
+inputs:
+  mode:
+    required: true
+    description: save or restore
+  checkpoint:
+    required: true
+    description: Unique artifact prefix within this run
+runs:
+  using: node24
+  main: main.mjs

@@ -4,6 +4,16 @@ Experimental source port for **rembrandt**, Xiaomi model **22122RK93C**. The sha
 
 The source checks pass. A complete Android build and a physical K60E boot test are still outstanding. This package contains source patches and build tools. It contains no flashable images.
 
+## Split ROM build on standard public runners
+
+Start **Actions → K60E split ROM build → Run workflow** on the public repository. Two short jobs check that Ninja can reuse an output copied between runners. Up to four Ubuntu 24.04 jobs then run in sequence. Each gets a fresh VM, syncs the same 1,276 revisions from `ci/sources.lock`, reapplies the port and normalizes source timestamps before compiling. The first job starts from scratch. The previous single-job experiment saved only logs and manifests when it timed out at 52%.
+
+The first three sessions interrupt compilation after 290 minutes of total job time, including setup and downloads. Each reserves about an hour to send the compressed `out/` tree, including hidden Ninja state, in 1 GiB blocks to Actions artifacts. The next job verifies the run, commit, path and SHA-256 of the blocks before reusing the output. Session four allows 330 minutes before reporting an unfinished build. A compiler error stops the chain. A successful build verifies the OTA checksum and device metadata, uploads **rembrandt-development-ota** and skips the remaining sessions.
+
+Check **rembrandt-report** for each session's logs. Use **Re-run failed jobs** in the same run while the preceding checkpoint is still available. Starting a new workflow starts over. Artifacts are public and expire after one day. Only use public development inputs. Keep private signing keys off these runners.
+
+The small transfer check cannot establish whether an Android-sized checkpoint will fit or how much Soong will rebuild. Each VM must still fit the full working tree and accumulated output. Artifact service limits, disk exhaustion and timeouts during transfer can still stop the build.
+
 ## Parallel experiment on standard public runners
 
 Dispatch **K60E parallel build experiment** in Actions. This public-repository workflow requests 20 Ubuntu 24.04 jobs simultaneously. Scheduling depends on available slots. Eighteen workers each resolve a share of the AviumUI and LineageOS branches and compile a K60E resource overlay using AAPT2. A separate job builds the kernel from the three K60E configuration inputs. The ROM job imports the resulting revision lists, checks the device sources, and attempts a full sync and `m bacon` on a compressed disposable filesystem.
