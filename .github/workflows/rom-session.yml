@@ -81,11 +81,7 @@ jobs:
         shell: bash
         run: |
           df -h "$RUNNER_TEMP/android"
-          if [[ $CHECKPOINT_TEST == true ]]; then
-            bash ci/test-stages.sh "${{ inputs.session }}" 2>&1 | tee "$RUNNER_TEMP/rom.log"
-          else
-            bash ci/rom.sh compile 2>&1 | tee "$RUNNER_TEMP/rom.log"
-          fi
+          bash ci/runner.sh "${{ inputs.session }}" 2>&1 | tee "$RUNNER_TEMP/rom.log"
       - name: Report incomplete phase
         if: steps.compile.outputs.paused == 'true' && inputs.session == 4
         run: |

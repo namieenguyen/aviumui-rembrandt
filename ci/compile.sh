@@ -10,8 +10,7 @@ lunch lineage_rembrandt-cp4a-userdebug || exit 1
    $(_get_build_var_cached TARGET_DEVICE) == rembrandt ]] || exit 1
 [[ $SOONG_NINJA == ninja ]] || { echo "::error::Ninja override was lost"; exit 1; }
 phase=${1:-ota}
-jobs=3
-if [[ $phase == boot ]]; then jobs=2; fi
+jobs=2
 case "$phase" in
   boot)   goals=(k60e-host bootimage vendorbootimage); images=(boot vendor_boot) ;;
   native) goals=(vendorimage odmimage vendor_dlkmimage odm_dlkmimage); images=(vendor odm vendor_dlkm odm_dlkm) ;;
