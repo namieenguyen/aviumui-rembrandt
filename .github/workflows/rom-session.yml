@@ -67,12 +67,16 @@ jobs:
       - name: Restore previous output and Ninja state
         if: inputs.previous != ''
         uses: ./.github/actions/checkpoint
+        env:
+          IMPORT_TOKEN: ${{ contains(inputs.previous, 'prior-') && github.token || '' }}
         with:
           mode: restore
           checkpoint: ${{ inputs.previous }}
       - name: Merge missing Soong intermediates from the other three jobs
         if: inputs.phase == 'ota' && inputs.session == 1
         uses: ./.github/actions/checkpoint
+        env:
+          IMPORT_TOKEN: ${{ contains(inputs.intermediates, 'prior-') && github.token || '' }}
         with:
           mode: merge
           checkpoint: ${{ inputs.intermediates }}

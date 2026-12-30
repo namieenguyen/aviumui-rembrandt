@@ -19,6 +19,10 @@ case "$phase" in
   ota)    goals=(bacon); images=() ;;
   *) echo "Unknown ROM phase $phase" >&2; exit 2 ;;
 esac
+# k60e-host and the two *_dlkmimage goals are Make targets. Automatic
+# analysis passes them to Blueprint as unknown modules, forcing full-tree
+# analysis. Use the same product graph Avium selects for systemimage/bacon.
+export SOONG_PARTIAL_ANALYSIS=droid
 echo "K60E phase $phase — m ${goals[*]} -j$jobs"
 m "${goals[@]}" -j"$jobs" || exit 1
 set -eo pipefail
