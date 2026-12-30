@@ -4,15 +4,25 @@ Experimental source port for **rembrandt**, Xiaomi model **22122RK93C**. The sha
 
 The source checks pass. A complete Android build and a physical K60E boot test are still outstanding. This package contains source patches and build tools. It contains no flashable images.
 
-## Split ROM build on standard public runners
+## Staged ROM build on standard public runners
 
-Start **Actions → K60E split ROM build → Run workflow** on the public repository. Two short jobs check that Ninja can reuse an output copied between runners. Up to four Ubuntu 24.04 jobs then run in sequence. Each gets a fresh VM, syncs the same 1,276 revisions from `ci/sources.lock`, reapplies the port and normalizes source timestamps before compiling. The first job starts from scratch. The previous single-job experiment saved only logs and manifests when it timed out at 52%.
+Choose **Actions → K60E staged ROM build → Run workflow**. Select **fresh** for a clean build. The workflow runs five compilation phases in order. Each phase checks its expected output and passes the full incremental build tree to the next runner.
 
-The first three sessions interrupt compilation after 290 minutes of total job time, including setup and downloads. Each reserves about an hour to send the compressed `out/` tree, including hidden Ninja state, in 1 GiB blocks to Actions artifacts. The next job verifies the run, commit, path and SHA-256 of the blocks before reusing the output. Session four allows 330 minutes before reporting an unfinished build. A compiler error stops the chain. A successful build verifies the OTA checksum and device metadata, uploads **rembrandt-development-ota** and skips the remaining sessions.
+| Phase | Android build goals |
+| --- | --- |
+| Host tools and boot | `k60e-host bootimage vendorbootimage` |
+| Native binaries and vendor partitions | `k60e-native vendorimage odmimage vendor_dlkmimage odm_dlkmimage` |
+| Android system | `systemimage` |
+| Extensions and product apps | `systemextimage productimage` |
+| Final assembly and verification | `bacon`, SHA-256 and K60E metadata checks |
 
-Check **rembrandt-report** for each session's logs. Use **Re-run failed jobs** in the same run while the preceding checkpoint is still available. Starting a new workflow starts over. Artifacts are public and expire after one day. Only use public development inputs. Keep private signing keys off these runners.
+The first two custom goals select the host files and system binaries and libraries already in Android's install list for this product. Android resolves shared dependencies and can rebuild files as needed. The final target still checks the whole build. Each Ubuntu 24.04 runner syncs 1,276 pinned projects, applies the port and uses the same source timestamps, build number and version date.
 
-The small transfer check cannot establish whether an Android-sized checkpoint will fit or how much Soong will rebuild. Each VM must still fit the full working tree and accumulated output. Artifact service limits, disk exhaustion and timeouts during transfer can still stop the build.
+A phase normally ends as soon as its targets finish. After 285 minutes including setup and downloads, an unfinished phase can save Ninja state and continue on one extra VM. A second timeout, compiler error, missing image or failed transfer stops the workflow. The jobs reserve about 70 minutes for uploads. Check **rembrandt-report** for the logs and **rembrandt-development-ota** for a successful build. Artifacts are public and expire after one day. Use **Re-run failed jobs** while the preceding checkpoint is available. Keep private signing keys off these runners.
+
+The **test** mode exercises the same runner chain with a tiny Ninja project and a simulated interruption in the system phase. It produces no ROM. The **fallback** mode is specific to [the earlier four-session run](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/52705673393). It waits in the same concurrency group, skips compilation if that run succeeds, otherwise imports its latest available indexed checkpoint or starts clean if none is available. The import is restricted to that repository, run and commit. Subsequent checkpoints stay within the new workflow.
+
+Each runner still needs space for the sources and accumulated build output. Repeated syncs and transfers add elapsed time. The small test cannot establish how much Soong will rebuild or whether a full checkpoint will fit. The transfer streams compressed output in 1 GiB blocks and verifies each block before extraction.
 
 ## Parallel experiment on standard public runners
 

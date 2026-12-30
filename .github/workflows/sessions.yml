@@ -1,10 +1,18 @@
-name: K60E split ROM build
+name: K60E staged ROM build
+run-name: K60E staged ROM build (${{ inputs.mode }})
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Fresh build, fallback for run 52705673393, or checkpoint test
+        options: [fresh, fallback, test]
+        default: fresh
+        required: true
 permissions:
   contents: read
 concurrency:
-  group: rembrandt-parallel
+  group: ${{ inputs.mode == 'test' && 'rembrandt-test' || 'rembrandt-parallel' }}
   cancel-in-progress: false
 jobs:
   verify-save:
@@ -33,6 +41,13 @@ jobs:
           checkpoint: ${{ steps.sample.outputs.name }}
   verify-restore:
     needs: verify-save
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      previous: ${{ steps.plan.outputs.previous }}
+      start: ${{ steps.plan.outputs.start }}
+      build_id: ${{ steps.plan.outputs.build_id }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -51,29 +66,53 @@ jobs:
           checkpoint: ${{ needs.verify-save.outputs.sample }}
       - name: Verify integrity and incremental build on a fresh runner
         run: bash ci/test-checkpoint.sh restore
-  first:
+      - name: Select initial build state
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+        run: python3 ci/plan.py "$MODE"
+  boot:
+    name: Host tools and boot images
     needs: verify-restore
-    uses: ./.github/workflows/rom-session.yml
+    if: needs.verify-restore.outputs.start == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/rom-phase.yml
     with:
-      session: 1
-  second:
-    needs: first
-    if: needs.first.outputs.checkpoint != ''
-    uses: ./.github/workflows/rom-session.yml
+      phase: boot
+      previous: ${{ needs.verify-restore.outputs.previous }}
+      build_id: ${{ needs.verify-restore.outputs.build_id }}
+  native:
+    name: Native binaries and vendor partitions
+    needs: [verify-restore, boot]
+    uses: ./.github/workflows/rom-phase.yml
     with:
-      session: 2
-      previous: ${{ needs.first.outputs.checkpoint }}
-  third:
-    needs: second
-    if: needs.second.outputs.checkpoint != ''
-    uses: ./.github/workflows/rom-session.yml
+      phase: native
+      previous: ${{ needs.boot.outputs.checkpoint }}
+      build_id: ${{ needs.verify-restore.outputs.build_id }}
+  system:
+    name: Android system
+    needs: [verify-restore, native]
+    uses: ./.github/workflows/rom-phase.yml
     with:
-      session: 3
-      previous: ${{ needs.second.outputs.checkpoint }}
-  fourth:
-    needs: third
-    if: needs.third.outputs.checkpoint != ''
-    uses: ./.github/workflows/rom-session.yml
+      phase: system
+      previous: ${{ needs.native.outputs.checkpoint }}
+      build_id: ${{ needs.verify-restore.outputs.build_id }}
+  apps:
+    name: System extensions and product apps
+    needs: [verify-restore, system]
+    uses: ./.github/workflows/rom-phase.yml
     with:
-      session: 4
-      previous: ${{ needs.third.outputs.checkpoint }}
+      phase: apps
+      previous: ${{ needs.system.outputs.checkpoint }}
+      build_id: ${{ needs.verify-restore.outputs.build_id }}
+  ota:
+    name: Package and verify AviumUI
+    needs: [verify-restore, apps]
+    uses: ./.github/workflows/rom-phase.yml
+    with:
+      phase: ota
+      previous: ${{ needs.apps.outputs.checkpoint }}
+      build_id: ${{ needs.verify-restore.outputs.build_id }}

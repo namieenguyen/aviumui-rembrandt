@@ -1,75 +1,111 @@
-name: Rembrandt build session
+name: K60E build runner
 on:
   workflow_call:
     inputs:
+      phase:
+        type: string
+        required: true
+      build_id:
+        type: string
+        required: true
       session:
         type: number
         required: true
       previous:
         type: string
-        default: ''
+        required: true
     outputs:
       checkpoint:
         value: ${{ jobs.build.outputs.checkpoint }}
-permissions:
-  contents: read
+      paused:
+        value: ${{ jobs.build.outputs.paused }}
 jobs:
   build:
-    name: ROM session ${{ inputs.session }}
+    name: ${{ inputs.phase }} / runner ${{ inputs.session }}
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     outputs:
       checkpoint: ${{ steps.saved.outputs.name }}
+      paused: ${{ steps.compile.outputs.paused }}
     env:
-      NEXT_CHECKPOINT: k60e-session-${{ inputs.session }}-${{ github.run_attempt }}
+      CHECKPOINT_TEST: ${{ github.event.inputs.mode == 'test' && 'true' || 'false' }}
+      PHASE: ${{ inputs.phase }}
+      NEXT_CHECKPOINT: k60e-stage-${{ inputs.phase }}-${{ inputs.session }}-${{ github.run_attempt }}
       GIT_TERMINAL_PROMPT: '0'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Set session deadline and prepare compressed disk
+      - name: Set deadline and prepare compressed disk
+        env:
+          BUILD_ID: ${{ inputs.build_id }}
+          PREVIOUS: ${{ inputs.previous }}
         run: |
-          minutes=290
-          if [[ ${{ inputs.session }} == 4 ]]; then minutes=330; fi
-          echo "DEADLINE=$(($(date +%s) + minutes*60))" >> "$GITHUB_ENV"
-          echo "BUILD_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          [[ $BUILD_ID =~ ^[0-9]+-[0-9]+$ ]]
+          if [[ -z $PREVIOUS && ( $PHASE != boot || ${{ inputs.session }} != 1 ) ]]; then
+            echo "::error::Missing prerequisite checkpoint"
+            exit 1
+          fi
+          echo "DEADLINE=$(($(date +%s) + 285*60))" >> "$GITHUB_ENV"
+          echo "BUILD_EPOCH=${BUILD_ID%-*}" >> "$GITHUB_ENV"
+          echo "ROM_NUMBER=${BUILD_ID#*-}" >> "$GITHUB_ENV"
           npm ci --prefix .github/actions/checkpoint --ignore-scripts --no-audit --no-fund
-          bash port/setup-ubuntu.sh
-          bash ci/space.sh
+          if [[ $CHECKPOINT_TEST == true ]]; then
+            command -v ninja || sudo apt-get install -y ninja-build
+            mkdir "$RUNNER_TEMP/android"
+          else
+            bash port/setup-ubuntu.sh
+            bash ci/space.sh
+          fi
       - name: Sync and check pinned sources
+        if: env.CHECKPOINT_TEST != 'true'
         shell: bash
         run: bash ci/rom.sh prepare 2>&1 | tee "$RUNNER_TEMP/prepare.log"
-      - name: Restore previous build output
+      - name: Restore previous output and Ninja state
         if: inputs.previous != ''
         uses: ./.github/actions/checkpoint
+        env:
+          IMPORT_TOKEN: ${{ startsWith(inputs.previous, 'k60e-session-') && github.token || '' }}
         with:
           mode: restore
           checkpoint: ${{ inputs.previous }}
-      - name: Build and verify the K60E OTA
+      - name: Regenerate Make rules on first import of the old build
+        if: startsWith(inputs.previous, 'k60e-session-')
+        run: touch "$RUNNER_TEMP/android/"{build/make/core/main.mk,vendor/avium/config/version.mk}
+      - name: Compile and check ${{ inputs.phase }}
         id: compile
         shell: bash
         run: |
           df -h "$RUNNER_TEMP/android"
-          bash ci/rom.sh compile 2>&1 | tee "$RUNNER_TEMP/rom.log"
-      - name: Save incremental build output
-        if: steps.compile.outputs.paused == 'true' && inputs.session < 4
+          if [[ $CHECKPOINT_TEST == true ]]; then
+            bash ci/test-stages.sh "${{ inputs.session }}" 2>&1 | tee "$RUNNER_TEMP/rom.log"
+          else
+            bash ci/rom.sh compile 2>&1 | tee "$RUNNER_TEMP/rom.log"
+          fi
+      - name: Report incomplete phase
+        if: steps.compile.outputs.paused == 'true' && inputs.session == 2
+        run: |
+          echo "::error::Both runners reached the deadline during $PHASE. Downstream stages cannot start."
+          exit 1
+      - name: Save phase output and Ninja state
+        if: success() && (inputs.phase != 'ota' || steps.compile.outputs.paused == 'true')
+        id: upload
         uses: ./.github/actions/checkpoint
         with:
           mode: save
           checkpoint: ${{ env.NEXT_CHECKPOINT }}
-      - name: Pass completed checkpoint to the next session
+      - name: Pass completed checkpoint to the next runner
         id: saved
-        if: steps.compile.outputs.paused == 'true' && inputs.session < 4
+        if: steps.upload.outcome == 'success'
+        env:
+          PAUSED: ${{ steps.compile.outputs.paused }}
         run: |
           echo "name=$NEXT_CHECKPOINT" >> "$GITHUB_OUTPUT"
-          echo "Saved $NEXT_CHECKPOINT for the next runner." >> "$GITHUB_STEP_SUMMARY"
-      - name: Report unfinished build
-        if: steps.compile.outputs.paused == 'true' && inputs.session == 4
-        run: |
-          echo "::error::Time ran out in the last session before the OTA was ready."
-          exit 1
+          state=completed
+          if [[ $PAUSED == true ]]; then state=paused; fi
+          echo "$PHASE $state. Saved $NEXT_CHECKPOINT." >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verified development OTA
-        if: success() && steps.compile.outputs.paused != 'true'
+        if: success() && env.CHECKPOINT_TEST != 'true' && inputs.phase == 'ota' && steps.compile.outputs.paused != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: rembrandt-development-ota-${{ github.run_attempt }}
@@ -82,11 +118,11 @@ jobs:
         run: |
           df -h "$RUNNER_TEMP" "$RUNNER_TEMP/android" || true
           free -h
-      - name: Upload session diagnostics
-        if: always()
+      - name: Upload phase diagnostics
+        if: always() && env.CHECKPOINT_TEST != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: rembrandt-report-${{ inputs.session }}-${{ github.run_attempt }}
+          name: rembrandt-report-${{ inputs.phase }}-${{ inputs.session }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/prepare.log
             ${{ runner.temp }}/rom.log

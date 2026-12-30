@@ -1,5 +1,5 @@
 name: Android output checkpoint
-description: Transfer the out directory between trusted jobs in this run
+description: Transfer the out directory between trusted K60E build jobs
 inputs:
   mode:
     required: true

@@ -8,13 +8,13 @@ if [[ $mode == compile ]]; then
   cd "$RUNNER_TEMP/android"
   remaining=$(( DEADLINE - $(date +%s) ))
   (( remaining > 300 )) || { echo "Insufficient time to start compilation"; exit 1; }
-  export BUILD_DATETIME="$BUILD_EPOCH" BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+  export BUILD_DATETIME="$BUILD_EPOCH" BUILD_NUMBER="${ROM_NUMBER:-$GITHUB_RUN_NUMBER}"
   export BUILD_USERNAME=android BUILD_HOSTNAME=rembrandt
   if [[ -s out/.ninja_log ]]; then
     echo "Restored Ninja records: $(wc -l < out/.ninja_log)"
   fi
   rc=0
-  timeout --signal=INT --kill-after=150s "${remaining}s" bash "$work/ci/compile.sh" || rc=$?
+  timeout --signal=INT --kill-after=150s "${remaining}s" bash "$work/ci/compile.sh" "${PHASE:?}" || rc=$?
   if (( rc == 124 && $(date +%s) >= DEADLINE )) && [[ -s out/.ninja_log ]]; then
     echo "Reached the session deadline with $(wc -l < out/.ninja_log) Ninja records."
     echo "paused=true" >> "$GITHUB_OUTPUT"
@@ -57,6 +57,11 @@ sed -i 's/^CONFIG_LTO_CLANG_FULL=y$/CONFIG_LTO_CLANG_THIN=y/' kernel/xiaomi/mt68
 grep -x 'CONFIG_LTO_CLANG_THIN=y' kernel/xiaomi/mt6895/arch/arm64/configs/gki_defconfig
 if [[ $mode == prepare ]]; then
   python3 "$work/ci/lock.py" "$RUNNER_TEMP/resolved.xml"
+  # Add product-specific groups after Make has resolved the install list.
+  cat "$work/ci/phase-targets.mk" >> build/make/core/main.mk
+  # Pin Avium's wall-clock version string across midnight on long builds.
+  sed -i "s/date -u +/date -u -d @$BUILD_EPOCH +/g" vendor/avium/config/version.mk
+  grep -qF "date -u -d @$BUILD_EPOCH" vendor/avium/config/version.mk
   # Ninja compares dependency timestamps. A new checkout would otherwise
   # appear newer than every restored object on each successive machine.
   find . \( -name .repo -o -name .git -o -path ./out \) -prune -o \
