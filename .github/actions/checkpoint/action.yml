@@ -3,10 +3,10 @@ description: Transfer the out directory between trusted K60E build jobs
 inputs:
   mode:
     required: true
-    description: save or restore
+    description: save or restore full output, pack or merge Soong intermediates
   checkpoint:
     required: true
-    description: Unique artifact prefix within this run
+    description: Artifact prefix, or three space-separated prefixes for merge
 runs:
   using: node24
   main: main.mjs

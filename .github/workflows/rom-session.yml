@@ -11,6 +11,9 @@ on:
       session:
         type: number
         required: true
+      intermediates:
+        type: string
+        default: ''
       previous:
         type: string
         required: true
@@ -42,7 +45,7 @@ jobs:
           PREVIOUS: ${{ inputs.previous }}
         run: |
           [[ $BUILD_ID =~ ^[0-9]+-[0-9]+$ ]]
-          if [[ -z $PREVIOUS && ( $PHASE != boot || ${{ inputs.session }} != 1 ) ]]; then
+          if [[ -z $PREVIOUS && ( $PHASE == ota || ${{ inputs.session }} != 1 ) ]]; then
             echo "::error::Missing prerequisite checkpoint"
             exit 1
           fi
@@ -64,14 +67,15 @@ jobs:
       - name: Restore previous output and Ninja state
         if: inputs.previous != ''
         uses: ./.github/actions/checkpoint
-        env:
-          IMPORT_TOKEN: ${{ startsWith(inputs.previous, 'k60e-session-') && github.token || '' }}
         with:
           mode: restore
           checkpoint: ${{ inputs.previous }}
-      - name: Regenerate Make rules on first import of the old build
-        if: startsWith(inputs.previous, 'k60e-session-')
-        run: touch "$RUNNER_TEMP/android/"{build/make/core/main.mk,vendor/avium/config/version.mk}
+      - name: Merge missing Soong intermediates from the other three jobs
+        if: inputs.phase == 'ota' && inputs.session == 1
+        uses: ./.github/actions/checkpoint
+        with:
+          mode: merge
+          checkpoint: ${{ inputs.intermediates }}
       - name: Compile and check ${{ inputs.phase }}
         id: compile
         shell: bash
@@ -83,16 +87,16 @@ jobs:
             bash ci/rom.sh compile 2>&1 | tee "$RUNNER_TEMP/rom.log"
           fi
       - name: Report incomplete phase
-        if: steps.compile.outputs.paused == 'true' && inputs.session == 2
+        if: steps.compile.outputs.paused == 'true' && inputs.session == 4
         run: |
-          echo "::error::Both runners reached the deadline during $PHASE. Downstream stages cannot start."
+          echo "::error::All four sessions reached the deadline during $PHASE. Downstream stages cannot start."
           exit 1
       - name: Save phase output and Ninja state
         if: success() && (inputs.phase != 'ota' || steps.compile.outputs.paused == 'true')
         id: upload
         uses: ./.github/actions/checkpoint
         with:
-          mode: save
+          mode: ${{ (inputs.phase == 'boot' || steps.compile.outputs.paused == 'true') && 'save' || 'pack' }}
           checkpoint: ${{ env.NEXT_CHECKPOINT }}
       - name: Pass completed checkpoint to the next runner
         id: saved

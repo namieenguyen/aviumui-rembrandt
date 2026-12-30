@@ -2,21 +2,26 @@
 # Each phase asks Android to resolve dependencies normally. Only the final
 # phase invokes Avium's full build and packaging target.
 export CCACHE_DISABLE=1
+# Avium defaults to n2. Both checkpoints and merging require Ninja's state.
+export SOONG_NINJA=ninja NINJA_HIGHMEM_NUM_JOBS=1 NINJA_MIDMEM_NUM_JOBS=1
 source build/envsetup.sh || exit 1
 lunch lineage_rembrandt-cp4a-userdebug || exit 1
 [[ $TARGET_PRODUCT == lineage_rembrandt && $TARGET_RELEASE == cp4a &&
    $(_get_build_var_cached TARGET_DEVICE) == rembrandt ]] || exit 1
+[[ $SOONG_NINJA == ninja ]] || { echo "::error::Ninja override was lost"; exit 1; }
 phase=${1:-ota}
+jobs=3
+if [[ $phase == boot ]]; then jobs=2; fi
 case "$phase" in
   boot)   goals=(k60e-host bootimage vendorbootimage); images=(boot vendor_boot) ;;
-  native) goals=(k60e-native vendorimage odmimage vendor_dlkmimage odm_dlkmimage); images=(vendor odm vendor_dlkm odm_dlkm) ;;
+  native) goals=(vendorimage odmimage vendor_dlkmimage odm_dlkmimage); images=(vendor odm vendor_dlkm odm_dlkm) ;;
   system) goals=(systemimage); images=(system) ;;
   apps)   goals=(systemextimage productimage); images=(system_ext product) ;;
   ota)    goals=(bacon); images=() ;;
   *) echo "Unknown ROM phase $phase" >&2; exit 2 ;;
 esac
-echo "K60E phase $phase — m ${goals[*]} -j3"
-m "${goals[@]}" -j3 || exit 1
+echo "K60E phase $phase — m ${goals[*]} -j$jobs"
+m "${goals[@]}" -j"$jobs" || exit 1
 set -eo pipefail
 cd out/target/product/rembrandt
 for image in "${images[@]}"; do

@@ -7,13 +7,16 @@ on:
         required: true
       previous:
         type: string
-        required: true
+        default: ''
+      intermediates:
+        type: string
+        default: ''
       build_id:
         type: string
         required: true
     outputs:
       checkpoint:
-        value: ${{ jobs.extension.outputs.checkpoint || jobs.primary.outputs.checkpoint }}
+        value: ${{ jobs.fourth.outputs.checkpoint || jobs.third.outputs.checkpoint || jobs.extension.outputs.checkpoint || jobs.primary.outputs.checkpoint }}
 jobs:
   primary:
     uses: ./.github/workflows/rom-session.yml
@@ -22,6 +25,7 @@ jobs:
       previous: ${{ inputs.previous }}
       build_id: ${{ inputs.build_id }}
       session: 1
+      intermediates: ${{ inputs.intermediates }}
   extension:
     needs: primary
     if: needs.primary.outputs.paused == 'true'
@@ -31,3 +35,21 @@ jobs:
       previous: ${{ needs.primary.outputs.checkpoint }}
       build_id: ${{ inputs.build_id }}
       session: 2
+  third:
+    needs: extension
+    if: needs.extension.outputs.paused == 'true'
+    uses: ./.github/workflows/rom-session.yml
+    with:
+      phase: ${{ inputs.phase }}
+      previous: ${{ needs.extension.outputs.checkpoint }}
+      build_id: ${{ inputs.build_id }}
+      session: 3
+  fourth:
+    needs: third
+    if: needs.third.outputs.paused == 'true'
+    uses: ./.github/workflows/rom-session.yml
+    with:
+      phase: ${{ inputs.phase }}
+      previous: ${{ needs.third.outputs.checkpoint }}
+      build_id: ${{ inputs.build_id }}
+      session: 4

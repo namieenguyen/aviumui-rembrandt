@@ -4,6 +4,8 @@ import { once } from 'node:events'
 import { createReadStream, openSync, closeSync, writeSync, existsSync, mkdtempSync,
          readFileSync, writeFileSync, rmSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+const helper = fileURLToPath(new URL('../../../ci/merge.py', import.meta.url))
 import { pipeline } from 'node:stream/promises'
 
 // Keep only one compressed block on disk alongside the build, including on restore.
@@ -74,23 +76,27 @@ export async function transfer(client, mode, name, root, temp, identity, blockSi
 
   let tar
   try {
-    if (mode === 'save') {
+    const partial = mode === 'pack' || mode === 'merge'
+    if (mode === 'save' || mode === 'pack') {
       checkOutput()
-      tar = spawn('tar', ['--format=posix', '--pax-option=delete=atime,delete=ctime',
+      tar = partial ? spawn('python3', [helper, 'pack'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] })
+                    : spawn('tar', ['--format=posix', '--pax-option=delete=atime,delete=ctime',
         '-I', 'zstd -T2 -3', '-cf', '-', 'out'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] })
       const [blocks, [code]] = await Promise.all([save(tar.stdout), once(tar, 'close')])
       if (code !== 0 || !blocks.length) throw Error('Could not archive build output')
       // Only publish an index after every block and tar itself succeeded.
-      writeFileSync(manifest, JSON.stringify({ identity, blocks }))
+      writeFileSync(manifest, JSON.stringify({ identity, blocks, partial }))
       await upload('-index', manifest)
       console.log('Saved', blocks.length, 'blocks for', name)
-    } else if (mode === 'restore') {
-      if (existsSync(join(root, 'out'))) throw Error('Refusing to overwrite an existing build')
+    } else if (mode === 'restore' || mode === 'merge') {
+      if (partial) checkOutput()
+      else if (existsSync(join(root, 'out'))) throw Error('Refusing to overwrite an existing build')
       const { artifact } = await client.getArtifact(name + '-index')
       await download(artifact.id)
       const data = JSON.parse(readFileSync(manifest, 'utf8'))
-      if (data.identity !== identity || !data.blocks.length) throw Error('Checkpoint mismatch')
-      tar = spawn('tar', ['--zstd', '--no-same-owner', '-xf', '-'],
+      if (data.identity !== identity || data.partial !== partial || !data.blocks.length) throw Error('Checkpoint mismatch')
+      tar = partial ? spawn('python3', [helper, 'merge'], { cwd: root, stdio: ['pipe', 'inherit', 'inherit'] })
+                    : spawn('tar', ['--zstd', '--no-same-owner', '-xf', '-'],
                   { cwd: root, stdio: ['pipe', 'inherit', 'inherit'] })
       const [, [code]] = await Promise.all([pipeline(restore(data.blocks), tar.stdin), once(tar, 'close')])
       if (code !== 0) throw Error('Checkpoint extraction failed')

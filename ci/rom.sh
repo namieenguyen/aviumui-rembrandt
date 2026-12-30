@@ -14,8 +14,13 @@ if [[ $mode == compile ]]; then
     echo "Restored Ninja records: $(wc -l < out/.ninja_log)"
   fi
   rc=0
-  timeout --signal=INT --kill-after=150s "${remaining}s" bash "$work/ci/compile.sh" "${PHASE:?}" || rc=$?
-  if (( rc == 124 && $(date +%s) >= DEADLINE )) && [[ -s out/.ninja_log ]]; then
+  nice -n 8 timeout --signal=INT --kill-after=150s "${remaining}s" bash "$work/ci/compile.sh" "${PHASE:?}" || rc=$?
+  if (( rc == 124 && $(date +%s) >= DEADLINE )); then
+    if [[ ! -s out/.ninja_log ]]; then
+      echo "::error::No Ninja state at the checkpoint deadline"
+      ls -la out | head -100 || true
+      exit 1
+    fi
     echo "Reached the session deadline with $(wc -l < out/.ninja_log) Ninja records."
     echo "paused=true" >> "$GITHUB_OUTPUT"
     exit 0
@@ -57,6 +62,9 @@ sed -i 's/^CONFIG_LTO_CLANG_FULL=y$/CONFIG_LTO_CLANG_THIN=y/' kernel/xiaomi/mt68
 grep -x 'CONFIG_LTO_CLANG_THIN=y' kernel/xiaomi/mt6895/arch/arm64/configs/gki_defconfig
 if [[ $mode == prepare ]]; then
   python3 "$work/ci/lock.py" "$RUNNER_TEMP/resolved.xml"
+  # Kernel Make otherwise uses all CPUs in addition to Ninja's own jobs.
+  sed -i 's/^KERNEL_MAKE_FLAGS += -j$(shell getconf _NPROCESSORS_ONLN)$/KERNEL_MAKE_FLAGS += -j2/' vendor/avium/config/BoardConfigKernel.mk
+  grep -Fx 'KERNEL_MAKE_FLAGS += -j2' vendor/avium/config/BoardConfigKernel.mk
   # Add product-specific groups after Make has resolved the install list.
   cat "$work/ci/phase-targets.mk" >> build/make/core/main.mk
   # Pin Avium's wall-clock version string across midnight on long builds.
