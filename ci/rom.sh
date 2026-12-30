@@ -51,7 +51,8 @@ sync_part() {
     repo sync -c --no-tags --no-clone-bundle --fail-fast -j2 "$@"
   }
 }
-sync_part "${device[@]}" vendor/avium build/make hardware/lineage/compat packages/resources/devicesettings
+sync_part "${device[@]}" vendor/avium build/make hardware/lineage/compat packages/resources/devicesettings \
+  external/zstd external/rsync external/gson packages/apps/GameSpace
 python3 "$work/port/prepare.py" --apply .
 df -h .
 sync_part

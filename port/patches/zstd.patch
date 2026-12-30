@@ -1,0 +1,10 @@
+--- a/Android.bp
++++ b/Android.bp
+@@ -76,6 +76,7 @@
+         "//external/mesa3d:__subpackages__",
+         "//external/perfetto:__subpackages__",
+         "//external/puffin:__subpackages__",
++        "//external/rsync",
+         "//external/squashfs-tools/squashfs-tools:__subpackages__",
+         "//external/stg:__subpackages__",
+         "//frameworks/base/ravenwood/libs/perfetto:__subpackages__",

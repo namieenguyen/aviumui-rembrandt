@@ -1,0 +1,11 @@
+--- a/app/src/main/Android.bp
++++ b/app/src/main/Android.bp
+@@ -24,7 +24,7 @@
+         "com.google.android.material_material",
+         "kotlin-stdlib",
+         "kotlinx-coroutines-android",
+-        "gson-prebuilt-jar-2.9.1",
++        "gson",
+         "hilt_android",
+     ],
+     kotlincflags: [

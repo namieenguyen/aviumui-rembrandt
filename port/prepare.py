@@ -1,5 +1,6 @@
 """Apply the K60E port to a synced tree, or test it against upstream files only."""
 import argparse
+import base64
 import concurrent.futures
 from pathlib import Path
 import subprocess
@@ -15,6 +16,8 @@ PATCHES = [
     ("device/xiaomi/mt6895-common", "mt6895"),
     ("vendor/xiaomi/mt6895-common", "vendor"),
     ("vendor/xiaomi/mt6895-common", "formatter"),
+    ("external/zstd", "zstd"),
+    ("packages/apps/GameSpace", "gamespace"),
 ]
 FILES = {
     "device/xiaomi/rubens": "AndroidProducts.mk lineage_rembrandt.mk device.mk BoardConfig.mk rembrandt/BoardConfig.mk modules/rembrandt/modules.load.vendor_boot modules/rembrandt/modules.load.recovery",
@@ -41,7 +44,8 @@ def download(job):
     for attempt in range(3):
         try:
             with urllib.request.urlopen(url, timeout=35) as response:
-                dest.write_bytes(response.read())
+                data = response.read()
+                dest.write_bytes(base64.b64decode(data) if url.endswith("?format=TEXT") else data)
             return
         except OSError as error:
             if attempt == 2:
@@ -51,6 +55,17 @@ def download(job):
 
 def fetch(root):
     jobs = []
+    # Test these platform edges against the exact revisions used by the runners.
+    lock = (HERE.parent / "ci/sources.lock").read_text().splitlines()
+    revisions = {path: sha for sha, path in (line.split() for line in lock)}
+    for path in ("external/zstd", "external/gson"):
+        url = f"https://android.googlesource.com/platform/{path}/+/{revisions[path]}/Android.bp?format=TEXT"
+        jobs.append((url, root / path / "Android.bp"))
+    for path, repo, bp in [
+        ("external/rsync", "LineageOS/android_external_rsync", "Android.bp"),
+        ("packages/apps/GameSpace", "AviumUI/android_packages_apps_GameSpace", "app/src/main/Android.bp"),
+    ]:
+        jobs.append((f"https://raw.githubusercontent.com/{repo}/{revisions[path]}/{bp}", root / path / bp))
     for path, project in PROJECTS.items():
         base = f"https://raw.githubusercontent.com/{project.get('name')}/{project.get('revision')}"
         jobs.extend((f"{base}/{f}", root / path / f) for f in FILES[path].split())
@@ -100,6 +115,12 @@ def prepare(root, synced):
             subprocess.run(cmd + ["--check", patch], cwd=cwd, check=True)
             subprocess.run(cmd + [patch], cwd=cwd, check=True)
 
+    contains("external/rsync/Android.bp", 'name: "rsync"', '"libzstd",')
+    contains("external/zstd/Android.bp", 'name: "libzstd"', '"//external/rsync",')
+    contains("external/gson/Android.bp", 'name: "gson"')
+    game = "packages/apps/GameSpace/app/src/main/Android.bp"
+    contains(game, 'name: "GameSpace"', '"gson",')
+    require('"gson-prebuilt-jar-2.9.1"' not in (root / game).read_text(), "GameSpace uses restricted Gson")
     contains("device/xiaomi/rubens/lineage_rembrandt.mk", "PRODUCT_DEVICE := rembrandt",
              "PRODUCT_MODEL := 22122RK93C", "vendor/avium/config/common_full_phone.mk",
              "AVIUM_IS_OFFICIAL := false", "WITH_GMS := false")
