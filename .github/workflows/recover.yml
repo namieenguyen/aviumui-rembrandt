@@ -1,11 +1,11 @@
-name: K60E recover parallel build 52799447235
+name: K60E recover boot and system builds
 on:
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: rembrandt-recover-52799447235
+  group: rembrandt-parallel
   cancel-in-progress: false
 jobs:
   start:
@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      boot: ${{ steps.source.outputs.boot }}
+      system: ${{ steps.source.outputs.system }}
       build_id: ${{ steps.source.outputs.build_id }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -21,70 +23,40 @@ jobs:
       - id: source
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 ci/recover.py start
+        run: python3 ci/recover.py
   boot:
     needs: start
     uses: ./.github/workflows/rom-phase.yml
     with:
       phase: boot
+      previous: ${{ needs.start.outputs.boot }}
       build_id: ${{ needs.start.outputs.build_id }}
   native:
     needs: start
     uses: ./.github/workflows/rom-phase.yml
     with:
       phase: native
+      previous: ${{ needs.start.outputs.boot }}
       build_id: ${{ needs.start.outputs.build_id }}
-  collect:
-    name: Collect system and app checkpoints after the original run finishes
-    needs: start
-    # Queue behind the original run without allocating an idle runner.
-    concurrency:
-      group: rembrandt-parallel
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    outputs:
-      system: ${{ steps.source.outputs.system }}
-      apps: ${{ steps.source.outputs.apps }}
-      system_state: ${{ steps.source.outputs.system_state }}
-      apps_state: ${{ steps.source.outputs.apps_state }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 ci/recover.py collect
   system:
-    needs: [start, collect]
-    if: needs.collect.outputs.system_state != 'done'
+    needs: start
     uses: ./.github/workflows/rom-phase.yml
     with:
       phase: system
-      previous: ${{ needs.collect.outputs.system }}
+      previous: ${{ needs.start.outputs.system }}
       build_id: ${{ needs.start.outputs.build_id }}
   apps:
-    needs: [start, collect]
-    if: needs.collect.outputs.apps_state != 'done'
+    needs: start
     uses: ./.github/workflows/rom-phase.yml
     with:
       phase: apps
-      previous: ${{ needs.collect.outputs.apps }}
+      previous: ${{ needs.start.outputs.system }}
       build_id: ${{ needs.start.outputs.build_id }}
   ota:
-    needs: [start, collect, boot, native, system, apps]
-    if: >-
-      !cancelled() && needs.collect.result == 'success' &&
-      needs.boot.result == 'success' && needs.native.result == 'success' &&
-      (needs.system.result == 'success' || needs.collect.outputs.system_state == 'done') &&
-      (needs.apps.result == 'success' || needs.collect.outputs.apps_state == 'done')
+    needs: [start, boot, native, system, apps]
     uses: ./.github/workflows/rom-phase.yml
     with:
       phase: ota
       build_id: ${{ needs.start.outputs.build_id }}
       previous: ${{ needs.boot.outputs.checkpoint }}
-      intermediates: >-
-        ${{ needs.system.outputs.checkpoint || needs.collect.outputs.system }}
-        ${{ needs.native.outputs.checkpoint }}
-        ${{ needs.apps.outputs.checkpoint || needs.collect.outputs.apps }}
+      intermediates: ${{ needs.system.outputs.checkpoint }} ${{ needs.native.outputs.checkpoint }} ${{ needs.apps.outputs.checkpoint }}

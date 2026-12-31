@@ -1,0 +1,17 @@
+--- a/Android.bp
++++ b/Android.bp
+@@ -191,4 +191,5 @@
+                 "libui",
+                 "libgui",
++                "libgui_shim",
+                 "libmedia",
+                 "libbase",
+@@ -302,6 +303,8 @@
+                 "libcutils",
+                 "libgui",
++                "libgui_shim",
+                 "libmedia",
+                 "libstagefright",
++                "libstagefright_surface_utils",
+                 "libstagefright_foundation",
+                 "libui",

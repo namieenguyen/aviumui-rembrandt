@@ -16,6 +16,9 @@ PATCHES = [
     ("device/xiaomi/mt6895-common", "mt6895"),
     ("vendor/xiaomi/mt6895-common", "vendor"),
     ("vendor/xiaomi/mt6895-common", "formatter"),
+    ("hardware/xiaomi", "fingerprint"),
+    ("hardware/mediatek", "telephony"),
+    ("vendor/mediatek/ims", "ims"),
     ("external/zstd", "zstd"),
     ("packages/apps/GameSpace", "gamespace"),
 ]
@@ -24,16 +27,16 @@ FILES = {
     "device/xiaomi/mt6895-common": "BoardConfigCommon.mk mt6895.mk init/fstab.mt6895 camera-provider/Android.bp",
     "vendor/xiaomi/rubens": "rubens-vendor.mk BoardConfigVendor.mk",
     "vendor/xiaomi/mt6895-common": "mt6895-common-vendor.mk BoardConfigVendor.mk Android.bp",
-    "vendor/mediatek/ims": "ims.mk ims-vendor.mk",
-    "hardware/mediatek": "frameworks/mediatek-frameworks.mk wlan/wifi_hal/Android.bp wlan/Android.bp vintf/mediatek_framework_compatibility_matrix.xml",
-    "hardware/xiaomi": "vintf/xiaomi_framework_compatibility_matrix.xml aidl/fingerprint/Android.bp",
+    "vendor/mediatek/ims": "ims.mk ims-vendor.mk Android.bp proprietary/system_ext/lib64/libsink-mtk.so proprietary/system_ext/lib64/libmtk_vt_service.so",
+    "hardware/mediatek": "frameworks/mediatek-frameworks.mk frameworks/telephony-common/Android.bp wlan/wifi_hal/Android.bp wlan/Android.bp vintf/mediatek_framework_compatibility_matrix.xml",
+    "hardware/xiaomi": "vintf/xiaomi_framework_compatibility_matrix.xml aidl/fingerprint/Android.bp aidl/fingerprint/Session.cpp",
     "device/mediatek/sepolicy_vndr": "SEPolicy.mk",
     "kernel/xiaomi/mt6895": "arch/arm64/configs/gki_defconfig arch/arm64/configs/vendor/xiaomi_mt6895.config arch/arm64/configs/vendor/rembrandt.config",
 }
 PLATFORM = {
     "vendor/avium": ("android_vendor_avium", "config/common_full_phone.mk config/version.mk vars/aosp_target_release build/tasks/bacon.mk"),
     "build/make": ("android_build", "core/config.mk envsetup.sh"),
-    "hardware/lineage/compat": ("android_hardware_lineage_compat", "frameworks/compat.mk"),
+    "hardware/lineage/compat": ("android_hardware_lineage_compat", "frameworks/compat.mk Android.bp libgui/GraphicBufferProducer.cpp"),
     "packages/resources/devicesettings": ("android_packages_resources_devicesettings", "Android.bp"),
 }
 
@@ -80,6 +83,33 @@ def fetch(root):
     print(f"Fetched {len(jobs)} upstream files for a source check.")
 
 
+def link_ims(ims):
+    # Soong checks shared_libs, while the device loader reads DT_NEEDED.
+    # Keep both lists in sync, including when prepare runs twice.
+    def needed(blob):
+        return subprocess.check_output(["patchelf", "--print-needed", blob], text=True).splitlines()
+
+    bp = (ims / "Android.bp").read_text()
+    for module, deps in {
+        "libsink-mtk": ["libgui_shim", "libstagefright_surface_utils"],
+        "libmtk_vt_service": ["libgui_shim"],
+    }.items():
+        block = bp.split(f'name: "{module}",', 1)[1].split("\n}", 1)[0]
+        blob = ims / "proprietary/system_ext/lib64" / (module + ".so")
+        before = needed(blob)
+        args = []
+        for dep in deps:
+            if f'"{dep}",' not in block:
+                raise SystemExit(f"Missing {dep} in {module} shared_libs")
+            if dep + ".so" not in before:
+                args.extend(["--add-needed", dep + ".so"])
+        if args:
+            subprocess.run(["patchelf", "--page-size", "16384", *args, blob], check=True)
+        after = needed(blob)
+        if not set(before).issubset(after) or any(after.count(d + ".so") != 1 for d in deps):
+            raise SystemExit(f"Incorrect runtime dependencies for {module}")
+
+
 def prepare(root, synced):
     def require(ok, message):
         if not ok:
@@ -115,6 +145,12 @@ def prepare(root, synced):
             subprocess.run(cmd + ["--check", patch], cwd=cwd, check=True)
             subprocess.run(cmd + [patch], cwd=cwd, check=True)
 
+    contains("hardware/xiaomi/aidl/fingerprint/Session.cpp", "#include <functional>")
+    contains("hardware/mediatek/frameworks/telephony-common/Android.bp", '"telephony_flags_core_java_lib",')
+    contains("hardware/lineage/compat/Android.bp", 'name: "libgui_shim",')
+    contains("hardware/lineage/compat/libgui/GraphicBufferProducer.cpp",
+             "_ZN7android7SurfaceC1ERKNS_2spINS_22IGraphicBufferProducerEEEbRKNS1_INS_7IBinderEEE(")
+    link_ims(root / "vendor/mediatek/ims")
     contains("external/rsync/Android.bp", 'name: "rsync"', '"libzstd",')
     contains("external/zstd/Android.bp", 'name: "libzstd"', '"//external/rsync",')
     contains("external/gson/Android.bp", 'name: "gson"')

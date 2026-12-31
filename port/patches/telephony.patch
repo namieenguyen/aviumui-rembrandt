@@ -1,0 +1,8 @@
+--- a/frameworks/telephony-common/Android.bp
++++ b/frameworks/telephony-common/Android.bp
+@@ -17,4 +17,5 @@
+     libs: [
+         "telephony-common",
++        "telephony_flags_core_java_lib",
+     ],
+ }

@@ -2,7 +2,7 @@
 
 Experimental source port for **rembrandt**, Xiaomi model **22122RK93C**. The shared device directory is called `rubens`. Always select `lineage_rembrandt-cp4a-userdebug`. The K50, K60 and K60 Pro use different targets.
 
-The source checks pass. A complete Android build and a physical K60E boot test are still outstanding. This package contains source patches and build tools. It contains no flashable images.
+The source checks pass. The [boot job](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/52819417794) built `boot.img` and `vendor_boot.img`. A complete Android build and a physical K60E boot test are still outstanding. This package contains source patches and build tools. It contains no flashable images.
 
 ## Parallel ROM build on standard public runners
 
@@ -27,9 +27,13 @@ Select **test** to exercise the same resource limits and parallel workflow on a 
 
 A full Android build is still experimental. Dependencies can overlap across runners. Parallel execution adds sync and transfer overhead and does not pool disk or memory. A runner must fit its own working tree and outputs, and the final runner must fit the combined build. A small transfer test cannot establish whether the full build will fit or finish faster.
 
-### Recovery for run 52799447235
+### Recovery from the boot and system checkpoints
 
-The separate recovery workflow retries boot and vendor while [the original run](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/52799447235) finishes system and apps. It reuses that run's build number and timestamp. Once the original run releases its concurrency slot, the collection job checks for system and app outputs from the pinned repository, workflow, run and source commit. Finished intermediates can go straight to packaging. A paused phase resumes from its last complete checkpoint. A missing or expired checkpoint starts that phase from scratch. Avoid starting a new parallel build while collection is pending because GitHub can replace a pending job in the same concurrency group.
+**K60E recover boot and system builds** starts all four jobs together after checking the source repository, workflow, run, commit and artifact IDs in `ci/recovery.json`. The boot and vendor jobs each restore the [boot output](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/52819417794). The system and apps jobs each restore the [paused system build](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/52799447235). Both snapshots share Android source revisions, build number 8 and the original build timestamp. Missing or expired blocks trigger a clean start for the affected jobs.
+
+Each runner verifies the downloaded blocks, refreshes the timestamps on the changed inputs and runs its own Android goals. Packaging requires all four to succeed in the new run. If compilation fails after Ninja starts, the workflow attempts to save a separate `-unfinished` checkpoint for manual recovery. These artifacts expire after one day and cannot satisfy a successful phase.
+
+The port adds the fingerprint service's C++ functional header and the platform telephony flags to the MediaTek Java compile classpath. It uses `patchelf` on the build host to link two IMS video libraries to AviumUI's existing `libgui_shim` and the sink to `libstagefright_surface_utils`. Android's ELF checks remain enabled. Video calling still needs device testing.
 
 ## Parallel experiment on standard public runners
 
@@ -57,7 +61,7 @@ Use at least 400 GB of free SSD space for a clean build and aim for 64 GB RAM. S
 
 ## Run locally
 
-From the unpacked project, first run the lightweight check on a machine with Python 3 and Git.
+From the unpacked project, first run the lightweight check on a Linux machine with Python 3, Git and `patchelf`.
 
 ```bash
 bash build-rembrandt.sh 17.2 check

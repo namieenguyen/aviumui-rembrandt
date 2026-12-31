@@ -16,12 +16,11 @@ for (let name of names) {
   let client = artifact
   if (name.startsWith('prior-')) {
     const old = JSON.parse(readFileSync(join(env.GITHUB_WORKSPACE, 'ci/recovery.json')))
-    const source = /^prior-(k60e-stage-(system|apps)-[1-4]-1)$/.exec(name)
-    if (!source || !token || old.repo !== env.GITHUB_REPOSITORY ||
-        !['restore', 'merge'].includes(env.INPUT_MODE)) throw Error('Unexpected recovery input')
-    name = source[1]
-    run = old.id
-    sha = old.sha
+    name = name.slice('prior-'.length)
+    if (!Object.hasOwn(old.sources, name) || !token || old.repo !== env.GITHUB_REPOSITORY ||
+        env.INPUT_MODE !== 'restore') throw Error('Unexpected recovery input')
+    run = old.sources[name].id
+    sha = old.sources[name].sha
     const [repositoryOwner, repositoryName] = old.repo.split('/')
     const findBy = { repositoryOwner, repositoryName, workflowRunId: run, token }
     client = {
