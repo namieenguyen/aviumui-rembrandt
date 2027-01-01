@@ -1,10 +1,9 @@
-"""Select verified outputs from the previous K60E run, newest session first."""
+"""Verify a paused system build and the three completed partitions before recovery."""
 import io
 import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import zipfile
 
 prior = json.loads(Path(__file__).with_name('recovery.json').read_text())
@@ -15,13 +14,13 @@ def api(path, *args):
     return subprocess.check_output(['gh', 'api', f'{base}/{path}', *args])
 
 
-def validate(run, system):
-    if (run['id'] != prior['id'] or run['head_sha'] != prior['sha']
+def validate(run, source):
+    if (run['id'] != source['id'] or run['head_sha'] != source['sha']
             or run['head_repository']['full_name'] != prior['repo']
-            or run['run_number'] != prior['number'] or run['run_attempt'] != 1
+            or run['run_number'] != source['number'] or run['run_attempt'] != 1
             or run['event'] != 'workflow_dispatch' or run['head_branch'] != 'main'
-            or run['path'] != '.github/workflows/' + prior['workflow']
-            or (system and run['status'] != 'completed')):
+            or run['path'] != '.github/workflows/' + source['workflow']
+            or run['status'] != 'completed'):
         raise ValueError('Untrusted or unfinished recovery source')
 
 
@@ -30,44 +29,44 @@ def read_index(index):
         return json.loads(archive.read('index.json'))
 
 
-def select(phase, artifacts):
-    expected = '/'.join([prior['repo'], str(prior['id']), prior['sha'],
+def verify(name, mode, source, artifacts):
+    expected = '/'.join([prior['repo'], str(source['id']), source['sha'],
                          str(Path(os.environ['RUNNER_TEMP']) / 'android')])
-    for name in prior['sources'][phase]:
-        index = artifacts.get(name + '-index')
-        if not index:
-            continue
-        data = read_index(index)
-        # Only a completed system image on the last runner can supply a
-        # merge-only archive. A failed compiler saves a full output tree.
-        finished = name == 'k60e-stage-system-4-1'
-        if data['identity'] != expected or data['partial'] is not finished:
-            raise ValueError('Incompatible checkpoint')
-        if not data['blocks'] or any(artifacts.get(f'{name}-{i}') != b['id']
-                                     for i, b in enumerate(data['blocks'])):
-            continue
-        print(f"Verified index and {len(data['blocks'])} artifact IDs for {name}")
-        return 'prior-' + name, finished
-    print(f'::warning::No complete {phase} snapshot. Starting from scratch.')
-    return '', False
+    index = artifacts.get(name + '-index')
+    if not index:
+        raise ValueError(f'Missing or expired {name} index')
+    data = read_index(index)
+    if data['identity'] != expected or data['partial'] is not (mode == 'merge'):
+        raise ValueError(f'Incompatible checkpoint {name}')
+    if not data['blocks'] or any(artifacts.get(f'{name}-{i}') != b['id']
+                                 for i, b in enumerate(data['blocks'])):
+        raise ValueError(f'Incomplete checkpoint {name}')
+    print(f"Verified index and {len(data['blocks'])} artifact IDs for {name}")
 
 
-def main(mode):
-    if os.environ['GITHUB_REPOSITORY'] != prior['repo'] or mode not in ('start', 'system'):
-        raise ValueError('Wrong repository or mode')
-    path = f"runs/{prior['id']}"
-    validate(json.loads(api(path)), mode == 'system')
-    pages = json.loads(api(path + '/artifacts?per_page=100', '--paginate', '--slurp'))
-    artifacts = {a['name']: a['id'] for page in pages for a in page['artifacts']
-                 if not a['expired']}
+def main():
+    if os.environ['GITHUB_REPOSITORY'] != prior['repo']:
+        raise ValueError('Wrong repository')
+    checkpoints = {}
+    for source in prior['sources']:
+        path = f"runs/{source['id']}"
+        validate(json.loads(api(path)), source)
+        pages = json.loads(api(path + '/artifacts?per_page=100', '--paginate', '--slurp'))
+        artifacts = {a['name']: a['id'] for page in pages for a in page['artifacts']
+                     if not a['expired']}
+        for name, mode in source['checkpoints'].items():
+            phase = name.split('-')[2]
+            if phase in checkpoints:
+                raise ValueError(f'Duplicate phase {phase}')
+            verify(name, mode, source, artifacts)
+            checkpoints[phase] = 'prior-' + name
+    if set(checkpoints) != {'system', 'boot', 'native', 'apps'}:
+        raise ValueError('Expected all four phases')
     with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
         print(f"build_id={prior['build_id']}", file=out)
-        for phase in (('system',) if mode == 'system' else ('native', 'apps')):
-            checkpoint, finished = select(phase, artifacts)
+        for phase, checkpoint in checkpoints.items():
             print(f'{phase}={checkpoint}', file=out)
-            if phase == 'system':
-                print(f'finished={str(finished).lower()}', file=out)
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main()

@@ -1,18 +1,20 @@
-name: K60E resume vendor, apps and system
+name: K60E resume system and package OTA
 on:
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: rembrandt-recover-52945645676
+  group: rembrandt-parallel
   cancel-in-progress: false
 jobs:
   start:
     if: github.event.repository.private == false && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
+      boot: ${{ steps.source.outputs.boot }}
+      system: ${{ steps.source.outputs.system }}
       native: ${{ steps.source.outputs.native }}
       apps: ${{ steps.source.outputs.apps }}
       build_id: ${{ steps.source.outputs.build_id }}
@@ -23,69 +25,22 @@ jobs:
       - id: source
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 ci/recover.py start
-  boot:
-    needs: start
-    uses: ./.github/workflows/rom-phase.yml
-    with:
-      phase: boot
-      # The vendor checkpoint also contains the earlier successful boot build.
-      previous: ${{ needs.start.outputs.native }}
-      build_id: ${{ needs.start.outputs.build_id }}
-  native:
-    needs: start
-    uses: ./.github/workflows/rom-phase.yml
-    with:
-      phase: native
-      previous: ${{ needs.start.outputs.native }}
-      build_id: ${{ needs.start.outputs.build_id }}
-  apps:
-    needs: start
-    uses: ./.github/workflows/rom-phase.yml
-    with:
-      phase: apps
-      previous: ${{ needs.start.outputs.apps }}
-      build_id: ${{ needs.start.outputs.build_id }}
-  collect:
-    name: Select system checkpoint after the previous build finishes
-    needs: start
-    concurrency:
-      group: rembrandt-parallel
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      system: ${{ steps.source.outputs.system }}
-      finished: ${{ steps.source.outputs.finished }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 ci/recover.py system
+        run: python3 ci/recover.py
   system:
-    needs: [start, collect]
-    if: needs.collect.outputs.finished != 'true'
+    needs: start
     uses: ./.github/workflows/rom-phase.yml
     with:
       phase: system
-      previous: ${{ needs.collect.outputs.system }}
+      previous: ${{ needs.start.outputs.system }}
       build_id: ${{ needs.start.outputs.build_id }}
   ota:
-    needs: [start, boot, native, apps, collect, system]
-    if: >-
-      !cancelled() && needs.collect.result == 'success' &&
-      needs.boot.result == 'success' && needs.native.result == 'success' &&
-      needs.apps.result == 'success' &&
-      (needs.system.result == 'success' || needs.collect.outputs.finished == 'true')
+    needs: [start, system]
     uses: ./.github/workflows/rom-phase.yml
     with:
       phase: ota
       build_id: ${{ needs.start.outputs.build_id }}
-      previous: ${{ needs.boot.outputs.checkpoint }}
+      previous: ${{ needs.start.outputs.boot }}
       intermediates: >-
-        ${{ needs.system.outputs.checkpoint || needs.collect.outputs.system }}
-        ${{ needs.native.outputs.checkpoint }}
-        ${{ needs.apps.outputs.checkpoint }}
+        ${{ needs.system.outputs.checkpoint }}
+        ${{ needs.start.outputs.native }}
+        ${{ needs.start.outputs.apps }}

@@ -46,9 +46,14 @@ repo manifest -o "$RUNNER_TEMP/inputs.xml"
 # Start with the target-specific sources so patch problems surface early.
 mapfile -t device < <(python3 -c 'import xml.etree.ElementTree as E;print(*(p.get("path") for p in E.parse(".repo/local_manifests/rembrandt.xml").findall("project")),sep="\n")')
 sync_part() {
-  repo sync -c --no-tags --no-clone-bundle --fail-fast -j4 "$@" || {
+  # Give repo time to back off on HTTP 429. Let active checkouts finish
+  # before retrying so a failed fetch cannot interrupt Git initialization.
+  local opts=(-c --no-tags --no-clone-bundle --optimized-fetch --retry-fetches=6)
+  repo sync "${opts[@]}" -j3 "$@" || {
     df -h .
-    repo sync -c --no-tags --no-clone-bundle --fail-fast -j2 "$@"
+    echo "Sync failed. Waiting 90 seconds before retrying with one worker."
+    sleep 90
+    repo sync "${opts[@]}" -j1 "$@"
   }
 }
 early=("${device[@]}" vendor/avium build/make hardware/lineage/compat packages/resources/devicesettings
