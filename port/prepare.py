@@ -21,12 +21,13 @@ PATCHES = [
     ("vendor/mediatek/ims", "ims"),
     ("external/zstd", "zstd"),
     ("packages/apps/GameSpace", "gamespace"),
+    ("packages/apps/MoonWidget", "moonwidget"),
 ]
 FILES = {
     "device/xiaomi/rubens": "AndroidProducts.mk lineage_rembrandt.mk device.mk BoardConfig.mk rembrandt/BoardConfig.mk modules/rembrandt/modules.load.vendor_boot modules/rembrandt/modules.load.recovery",
     "device/xiaomi/mt6895-common": "BoardConfigCommon.mk mt6895.mk init/fstab.mt6895 camera-provider/Android.bp",
     "vendor/xiaomi/rubens": "rubens-vendor.mk BoardConfigVendor.mk",
-    "vendor/xiaomi/mt6895-common": "mt6895-common-vendor.mk BoardConfigVendor.mk Android.bp",
+    "vendor/xiaomi/mt6895-common": "mt6895-common-vendor.mk BoardConfigVendor.mk Android.bp proprietary/vendor/lib64/libudf.so",
     "vendor/mediatek/ims": "ims.mk ims-vendor.mk Android.bp proprietary/system_ext/lib64/libsink-mtk.so proprietary/system_ext/lib64/libmtk_vt_service.so",
     "hardware/mediatek": "frameworks/mediatek-frameworks.mk frameworks/telephony-common/Android.bp wlan/wifi_hal/Android.bp wlan/Android.bp vintf/mediatek_framework_compatibility_matrix.xml",
     "hardware/xiaomi": "vintf/xiaomi_framework_compatibility_matrix.xml aidl/fingerprint/Android.bp aidl/fingerprint/Session.cpp",
@@ -39,6 +40,9 @@ PLATFORM = {
     "hardware/lineage/compat": ("android_hardware_lineage_compat", "frameworks/compat.mk Android.bp libgui/GraphicBufferProducer.cpp"),
     "packages/resources/devicesettings": ("android_packages_resources_devicesettings", "Android.bp"),
 }
+
+
+WIDGET = "app/src/main/java/org/exthm/moonwidget/BatteryWidgetProvider.kt"
 
 
 def download(job):
@@ -65,6 +69,7 @@ def fetch(root):
         url = f"https://android.googlesource.com/platform/{path}/+/{revisions[path]}/Android.bp?format=TEXT"
         jobs.append((url, root / path / "Android.bp"))
     for path, repo, bp in [
+        ("packages/apps/MoonWidget", "AviumUI/android_packages_apps_MoonWidget", WIDGET),
         ("external/rsync", "LineageOS/android_external_rsync", "Android.bp"),
         ("packages/apps/GameSpace", "AviumUI/android_packages_apps_GameSpace", "app/src/main/Android.bp"),
     ]:
@@ -110,6 +115,26 @@ def link_ims(ims):
             raise SystemExit(f"Incorrect runtime dependencies for {module}")
 
 
+def update_unwindstack_import(blob):
+    # Android 17 made Elf::GetRelPc const. Only the C++ name changed on arm64.
+    mapping = HERE / "patches/libudf.symbols"
+    old, new = mapping.read_text().split()
+
+    def imports():
+        table = subprocess.check_output(["readelf", "--dyn-syms", "--wide", blob], text=True)
+        return sorted(row.split()[7] for row in table.splitlines()
+                      if len(row.split()) >= 8 and row.split()[6] == "UND")
+
+    before = imports()
+    if old not in before and before.count(new) == 1:
+        return
+    if before.count(old) != 1 or new in before:
+        raise SystemExit("Unexpected libudf unwindstack imports")
+    subprocess.run(["patchelf", "--rename-dynamic-symbols", mapping, blob], check=True)
+    if imports() != sorted(new if sym == old else sym for sym in before):
+        raise SystemExit("Incorrect dynamic imports after updating libudf")
+
+
 def prepare(root, synced):
     def require(ok, message):
         if not ok:
@@ -151,6 +176,9 @@ def prepare(root, synced):
     contains("hardware/lineage/compat/libgui/GraphicBufferProducer.cpp",
              "_ZN7android7SurfaceC1ERKNS_2spINS_22IGraphicBufferProducerEEEbRKNS1_INS_7IBinderEEE(")
     link_ims(root / "vendor/mediatek/ims")
+    update_unwindstack_import(root / "vendor/xiaomi/mt6895-common/proprietary/vendor/lib64/libudf.so")
+    contains("packages/apps/MoonWidget/" + WIDGET, "import android.content.res.Configuration",
+             "Configuration.UI_MODE_NIGHT_MASK")
     contains("external/rsync/Android.bp", 'name: "rsync"', '"libzstd",')
     contains("external/zstd/Android.bp", 'name: "libzstd"', '"//external/rsync",')
     contains("external/gson/Android.bp", 'name: "gson"')

@@ -27,13 +27,15 @@ Select **test** to exercise the same resource limits and parallel workflow on a 
 
 A full Android build is still experimental. Dependencies can overlap across runners. Parallel execution adds sync and transfer overhead and does not pool disk or memory. A runner must fit its own working tree and outputs, and the final runner must fit the combined build. A small transfer test cannot establish whether the full build will fit or finish faster.
 
-### Recovery from the boot and system checkpoints
+### Recovery from the interrupted builds
 
-**K60E recover boot and system builds** starts all four jobs together after checking the source repository, workflow, run, commit and artifact IDs in `ci/recovery.json`. The boot and vendor jobs each restore the [boot output](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/52819417794). The system and apps jobs each restore the [paused system build](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/52799447235). Both snapshots share Android source revisions, build number 8 and the original build timestamp. Missing or expired blocks trigger a clean start for the affected jobs.
+**K60E resume vendor, apps and system** checks the repository, workflow, run, commit and artifact IDs for [run 52945645676](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/52945645676). Vendor and apps each restore their own unfinished output. Boot uses a separate copy of the vendor checkpoint, which started from the successful boot build. The system collector queues behind the prior run and chooses its newest complete checkpoint. If the fourth system job finished the image, packaging can merge those intermediates directly. Otherwise the next system runner resumes the last saved output. Missing or expired snapshots trigger a clean build of that phase.
 
-Each runner verifies the downloaded blocks, refreshes the timestamps on the changed inputs and runs its own Android goals. Packaging requires all four to succeed in the new run. If compilation fails after Ninja starts, the workflow attempts to save a separate `-unfinished` checkpoint for manual recovery. These artifacts expire after one day and cannot satisfy a successful phase.
+Each runner verifies block hashes before extraction. All jobs keep the original Android revisions, build number 8 and timestamp. Recovery refreshes the two changed inputs. Packaging requires successful builds for all four phases. If compilation fails after Ninja starts, the workflow attempts to save a separate `-unfinished` checkpoint. A fourth timeout also saves the last output before reporting failure. These artifacts expire after one day.
 
-The port adds the fingerprint service's C++ functional header and the platform telephony flags to the MediaTek Java compile classpath. It uses `patchelf` on the build host to link two IMS video libraries to AviumUI's existing `libgui_shim` and the sink to `libstagefright_surface_utils`. Android's ELF checks remain enabled. Video calling still needs device testing.
+The hosted build syncs patched projects first, then toolchains and external sources, then the remaining projects. It frees duplicate Git data between batches and checks all revisions after the final sync. A compacted project is never synced again on the disposable runner.
+
+The port adds the fingerprint service's C++ functional header and the platform telephony flags to the MediaTek Java compile classpath. It uses `patchelf` on the build host to link two IMS video libraries to AviumUI's existing `libgui_shim` and the sink to `libstagefright_surface_utils`. It also updates the ARM64 import in Xiaomi's `libudf.so` to match the `const` version of `Elf::GetRelPc` and adds the missing Android configuration import to MoonWidget. Android's ELF checks remain enabled. Video calling still needs device testing.
 
 ## Parallel experiment on standard public runners
 
@@ -61,7 +63,7 @@ Use at least 400 GB of free SSD space for a clean build and aim for 64 GB RAM. S
 
 ## Run locally
 
-From the unpacked project, first run the lightweight check on a Linux machine with Python 3, Git and `patchelf`.
+From the unpacked project, first run the lightweight check on a Linux machine with Python 3, Git, `readelf` and `patchelf` 0.18 or newer.
 
 ```bash
 bash build-rembrandt.sh 17.2 check

@@ -23,6 +23,18 @@ esac
 # analysis passes them to Blueprint as unknown modules, forcing full-tree
 # analysis. Use the same product graph Avium selects for systemimage/bacon.
 export SOONG_PARTIAL_ANALYSIS=droid
+# Report a bounded sample of why restored system tasks need rebuilding.
+# Use the existing graph for this read-only probe. The real build regenerates it.
+if [[ $phase == system && -s out/.ninja_log ]]; then
+  for graph in out/combined-*.ninja; do
+    [[ -f $graph ]] || continue
+    echo "Checking restored Ninja dependencies in $graph"
+    timeout -k 10s 90s prebuilts/build-tools/linux-x86/bin/ninja -n -d explain \
+      -o usesphonyoutputs=yes -f "$graph" systemimage 2>&1 |
+      awk '/ninja: error/ || (/ninja explain:/ && /older than|command line changed|deps.*(missing|stale)|no command line/){if (++n <= 80) print substr($0,1,500)}' || true
+    break
+  done
+fi
 echo "K60E phase $phase — m ${goals[*]} -j$jobs"
 m "${goals[@]}" -j"$jobs" || exit 1
 set -eo pipefail

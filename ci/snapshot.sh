@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# This VM never syncs again. Convert downloaded projects to a build-only
-# snapshot while preserving commit/tree objects for revision reporting.
+# Completed projects on this VM are never synced again. Preserve commit/tree
+# objects for revision reporting, including across the two sync batches.
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]]
 [[ $PWD == "$RUNNER_TEMP/android" && -d .repo/project-objects ]]
 mountpoint -q "$PWD"
-repo manifest -r -o "$RUNNER_TEMP/resolved.xml"
+if [[ ${1:-} != interim ]]; then
+  repo manifest -r -o "$RUNNER_TEMP/resolved.xml"
+fi
 df -h .
 # Git stores a second compressed copy of all source and prebuilt binaries.
 # On this disposable checkout retain just the trees and commits of large packs.

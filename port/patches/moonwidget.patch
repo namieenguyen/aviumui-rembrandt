@@ -1,0 +1,10 @@
+--- a/app/src/main/java/org/exthm/moonwidget/BatteryWidgetProvider.kt
++++ b/app/src/main/java/org/exthm/moonwidget/BatteryWidgetProvider.kt
+@@ -10,6 +10,7 @@
+ import android.content.Context
+ import android.content.Intent
+ import android.content.IntentFilter
++import android.content.res.Configuration
+ import android.os.BatteryManager
+ import android.os.Bundle
+ import android.provider.Settings

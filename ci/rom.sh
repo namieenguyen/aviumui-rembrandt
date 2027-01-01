@@ -51,11 +51,32 @@ sync_part() {
     repo sync -c --no-tags --no-clone-bundle --fail-fast -j2 "$@"
   }
 }
-sync_part "${device[@]}" vendor/avium build/make hardware/lineage/compat packages/resources/devicesettings \
-  external/zstd external/rsync external/gson packages/apps/GameSpace
+early=("${device[@]}" vendor/avium build/make hardware/lineage/compat packages/resources/devicesettings
+       external/zstd external/rsync external/gson packages/apps/GameSpace packages/apps/MoonWidget)
+sync_part "${early[@]}"
 python3 "$work/port/prepare.py" --apply .
 df -h .
-sync_part
+if [[ $mode == prepare ]]; then
+  # Finish the large toolchain and external checkouts first. Discard their
+  # duplicate Git blobs before downloading the rest, never resync a trimmed tree.
+  declare -A done_paths=()
+  for path in "${early[@]}"; do done_paths[$path]=1; done
+  bulk=()
+  rest=()
+  while read -r revision path; do
+    [[ -z ${done_paths[$path]:-} ]] || continue
+    case "$path" in
+      prebuilts/*|external/*) bulk+=("$path") ;;
+      *) rest+=("$path") ;;
+    esac
+  done < "$work/ci/sources.lock"
+  (( ${#bulk[@]} && ${#rest[@]} ))
+  sync_part "${bulk[@]}"
+  bash "$work/ci/snapshot.sh" interim
+  sync_part "${rest[@]}"
+else
+  sync_part
+fi
 python3 "$work/port/prepare.py" --apply .
 bash "$work/ci/snapshot.sh"
 # Match the standalone kernel's lower-memory link strategy on this runner.
@@ -74,7 +95,7 @@ if [[ $mode == prepare ]]; then
   # Ninja compares dependency timestamps. A new checkout would otherwise
   # appear newer than every restored object on each successive machine.
   find . \( -name .repo -o -name .git -o -path ./out \) -prune -o \
-    \( -type f -o -type l \) -exec touch -h -d "@$BUILD_EPOCH" {} +
+    \( -type f -o -type l -o -type d \) -exec touch -h -d "@$BUILD_EPOCH" {} +
 else
   bash "$work/ci/compile.sh"
 fi

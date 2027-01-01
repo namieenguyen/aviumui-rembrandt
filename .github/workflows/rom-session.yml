@@ -78,13 +78,13 @@ jobs:
         run: |
           # Source sync pins mtimes to BUILD_EPOCH. Make the changed files
           # newer than the imported output on the first recovery runner only.
-          touch -c hardware/xiaomi/aidl/fingerprint/Session.cpp \
-            hardware/mediatek/frameworks/telephony-common/Android.bp \
-            vendor/mediatek/ims/Android.bp \
-            vendor/mediatek/ims/proprietary/system_ext/lib64/{libsink-mtk,libmtk_vt_service}.so
+          touch -c vendor/xiaomi/mt6895-common/proprietary/vendor/lib64/libudf.so \
+            packages/apps/MoonWidget/app/src/main/java/org/exthm/moonwidget/BatteryWidgetProvider.kt
       - name: Merge missing Soong intermediates from the other three jobs
         if: inputs.phase == 'ota' && inputs.session == 1
         uses: ./.github/actions/checkpoint
+        env:
+          IMPORT_TOKEN: ${{ contains(inputs.intermediates, 'prior-') && github.token || '' }}
         with:
           mode: merge
           checkpoint: ${{ inputs.intermediates }}
@@ -94,11 +94,6 @@ jobs:
         run: |
           df -h "$RUNNER_TEMP/android"
           bash ci/runner.sh "${{ inputs.session }}" 2>&1 | tee "$RUNNER_TEMP/rom.log"
-      - name: Report incomplete phase
-        if: steps.compile.outputs.paused == 'true' && inputs.session == 4
-        run: |
-          echo "::error::All four sessions reached the deadline during $PHASE. Downstream stages cannot start."
-          exit 1
       - name: Save phase output and Ninja state
         if: success() && (inputs.phase != 'ota' || steps.compile.outputs.paused == 'true')
         id: upload
@@ -106,6 +101,11 @@ jobs:
         with:
           mode: ${{ (inputs.phase == 'boot' || steps.compile.outputs.paused == 'true') && 'save' || 'pack' }}
           checkpoint: ${{ env.NEXT_CHECKPOINT }}
+      - name: Report incomplete phase
+        if: steps.compile.outputs.paused == 'true' && inputs.session == 4
+        run: |
+          echo "::error::All four sessions reached the deadline during $PHASE. Downstream stages cannot start."
+          exit 1
       - name: Pass completed checkpoint to the next runner
         id: saved
         if: steps.upload.outcome == 'success'

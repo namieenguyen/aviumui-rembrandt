@@ -9,7 +9,7 @@ case "${1:-build}" in
   *) echo "Usage: bash $0 [check|graph|build]" >&2; exit 2 ;;
 esac
 [[ "$(uname -sm)" == 'Linux x86_64' ]] || { echo 'Use an x86-64 Linux builder.' >&2; exit 1; }
-for tool in repo git git-lfs python3 patchelf unzip sha256sum flock; do
+for tool in repo git git-lfs python3 patchelf readelf unzip sha256sum flock; do
   command -v "$tool" >/dev/null || { echo "Missing $tool. See README.md" >&2; exit 1; }
 done
 root="${BUILD_ROOT:-$HOME/android}/avium-17.2-rembrandt"
