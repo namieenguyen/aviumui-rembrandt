@@ -1,0 +1,12 @@
+--- a/Android.bp
++++ b/Android.bp
+@@ -484,6 +484,9 @@
+ // C++ implementation of KeyMint, which only supports v4 of the HAL.
+ cc_library {
+     name: "libkeymint",
++    // Make requests libkeymint.vendor for the prebuilt Beanpod service.
++    // Partial Soong analysis otherwise creates only the primary variant.
++    split_all_variants: true,
+     vendor_available: true,
+     shared_libs: [
+         "lib_android_keymaster_keymint_utils",

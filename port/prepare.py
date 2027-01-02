@@ -16,6 +16,7 @@ PATCHES = [
     ("device/xiaomi/mt6895-common", "mt6895"),
     ("vendor/xiaomi/mt6895-common", "vendor"),
     ("vendor/xiaomi/mt6895-common", "formatter"),
+    ("vendor/xiaomi/mt6895-common", "beanpod"),
     ("hardware/xiaomi", "fingerprint"),
     ("hardware/mediatek", "telephony"),
     ("vendor/mediatek/ims", "ims"),
