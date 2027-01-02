@@ -36,6 +36,7 @@ mkdir -p .repo/local_manifests
 cp "$here/rembrandt.xml" .repo/local_manifests/rembrandt.xml
 repo sync -c -j"${SYNC_JOBS:-6}" --no-clone-bundle --no-tags --fail-fast
 python3 "$here/prepare.py" --apply .
+bash "$here/patch-connectivity.sh"
 # Android's environment uses commands with expected nonzero status during setup.
 set +e
 source build/envsetup.sh || exit 1

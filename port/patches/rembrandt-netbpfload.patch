@@ -1,0 +1,16 @@
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -791,5 +791,11 @@
+     // 26Q3 bumps the kernel requirement up to 5.15
+     if (isAtLeast26Q3 && !isAtLeastKernelVersion(5, 15)) {
+-        ALOGE("Android 26Q3 requires kernel 5.15.");
+-        return 7;
++        // This K60E userdebug port ships the Android 12 GKI 5.10.245.
++        // Keep the actual kernel version for selecting the 5.10 programs.
++        if (!isUserdebug || api_level_full != 3720 || kernelVer != KVER(5, 10, 245) ||
++            GetProperty("ro.product.device", "") != "rembrandt") {
++            ALOGE("Android 26Q3 requires kernel 5.15.");
++            return 7;
++        }
++        ALOGW("rembrandt: selecting Android 17.2 BPF programs for GKI 5.10.245");
+     }

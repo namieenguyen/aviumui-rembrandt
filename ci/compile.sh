@@ -9,6 +9,9 @@ if ! git -C system/keymaster apply --reverse --check "$patch_file" 2>/dev/null; 
   git -C system/keymaster apply "$patch_file" || exit 1
 fi
 touch -c vendor/xiaomi/mt6895-common/Android.bp system/keymaster/Android.bp || exit 1
+bash "$k60e_ci_dir/../port/patch-connectivity.sh" || exit 1
+# A restored Ninja record may be newer than the checkout's pinned timestamps.
+touch -c packages/modules/Connectivity/bpf/loader/NetBpfLoad.cpp || exit 1
 export CCACHE_DISABLE=1
 # Avium defaults to n2. Both checkpoints and merging require Ninja's state.
 export SOONG_NINJA=ninja NINJA_HIGHMEM_NUM_JOBS=1 NINJA_MIDMEM_NUM_JOBS=1
@@ -50,6 +53,9 @@ set -eo pipefail
 cd out/target/product/rembrandt
 if [[ $phase == native || $phase == ota ]]; then
   bash "$k60e_ci_dir/check-keymint.sh" vendor
+fi
+if [[ $phase == system || $phase == ota ]]; then
+  bash "$k60e_ci_dir/check-connectivity.sh" system/apex/com.android.tethering.capex
 fi
 for image in "${images[@]}"; do
   [[ -s $image.img ]] || { echo "::error::Missing $image.img after $phase"; exit 1; }
