@@ -12,7 +12,7 @@ touch -c vendor/xiaomi/mt6895-common/Android.bp system/keymaster/Android.bp || e
 bash "$k60e_ci_dir/../port/patch-connectivity.sh" || exit 1
 python3 "$k60e_ci_dir/../port/compat.py" apply || exit 1
 # A restored Ninja record may be newer than the checkout's pinned timestamps.
-touch -c packages/modules/Connectivity/bpf/loader/NetBpfLoad.cpp || exit 1
+touch -c packages/modules/Connectivity/bpf/{loader/NetBpfLoad,netd/BpfHandler}.cpp || exit 1
 export CCACHE_DISABLE=1
 # Avium defaults to n2. Both checkpoints and merging require Ninja's state.
 export SOONG_NINJA=ninja NINJA_HIGHMEM_NUM_JOBS=1 NINJA_MIDMEM_NUM_JOBS=1

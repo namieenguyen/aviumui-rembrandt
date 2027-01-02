@@ -1,0 +1,27 @@
+--- a/bpf/netd/BpfHandler.cpp
++++ b/bpf/netd/BpfHandler.cpp
+@@ -192,7 +192,15 @@
+         }
+     }
+
+-    if (isAtLeast26Q4 || (isAtLeast26Q2 && isAtLeastKernelVersion(6, 1))) {
++    // netd.c supplies sockops starting at 5.15. On this 5.10 port there is
++    // no pinned sockops program to attach or query. Keep all other checks.
++    const bool rembrandt510 = bpf::isUserdebug && bpf::api_level_full == 3720 &&
++            bpf::kernelVer == KVER(5, 10, 245) &&
++            base::GetProperty("ro.product.device", "") == "rembrandt";
++    if (rembrandt510) ALOGW("rembrandt: netd sockops starts at GKI 5.15");
++    const bool attachSockops = !rembrandt510 &&
++            (isAtLeast26Q4 || (isAtLeast26Q2 && isAtLeastKernelVersion(6, 1)));
++    if (attachSockops) {
+         RETURN_IF_NOT_OK(attachProgramToCgroup(CGROUP_SOCKOPS_PROG_PATH,
+                                     cg_fd, BPF_CGROUP_SOCK_OPS));
+     }
+@@ -234,6 +242,6 @@
+         }
+     }
+
+-    if (isAtLeast26Q4 || (isAtLeast26Q2 && isAtLeastKernelVersion(6, 1))) {
++    if (attachSockops) {
+         if (queryProgram(cg_fd, BPF_CGROUP_SOCK_OPS) <= 0) abort();
+     }

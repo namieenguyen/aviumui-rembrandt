@@ -10,3 +10,8 @@ if ! grep -aFq 'rembrandt: selecting Android 17.2 BPF programs for GKI 5.10.245'
   echo "::error::Packaged netbpfload lacks the rembrandt 5.10.245 compatibility change"
   exit 1
 fi
+debugfs -R "dump lib64/libnetd_updatable.so $tmp/netd" "$tmp/payload.img"
+if ! grep -aFq 'rembrandt: netd sockops starts at GKI 5.15' "$tmp/netd"; then
+  echo "::error::Packaged libnetd_updatable lacks the rembrandt sockops change"
+  exit 1
+fi
