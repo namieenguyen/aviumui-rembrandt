@@ -9,7 +9,7 @@ case "${1:-build}" in
   *) echo "Usage: bash $0 [check|graph|build]" >&2; exit 2 ;;
 esac
 [[ "$(uname -sm)" == 'Linux x86_64' ]] || { echo 'Use an x86-64 Linux builder.' >&2; exit 1; }
-for tool in repo git git-lfs python3 patchelf readelf unzip sha256sum flock; do
+for tool in repo git git-lfs python3 patchelf readelf unzip sha256sum flock lz4 cpio; do
   command -v "$tool" >/dev/null || { echo "Missing $tool. See README.md" >&2; exit 1; }
 done
 root="${BUILD_ROOT:-$HOME/android}/avium-17.2-rembrandt"
@@ -37,6 +37,7 @@ cp "$here/rembrandt.xml" .repo/local_manifests/rembrandt.xml
 repo sync -c -j"${SYNC_JOBS:-6}" --no-clone-bundle --no-tags --fail-fast
 python3 "$here/prepare.py" --apply .
 bash "$here/patch-connectivity.sh"
+python3 "$here/compat.py" apply
 # Android's environment uses commands with expected nonzero status during setup.
 set +e
 source build/envsetup.sh || exit 1
@@ -52,6 +53,8 @@ if [[ $goal == nothing ]]; then
 fi
 out="$PWD/out/target/product/rembrandt"
 cd "$out"
+python3 "$here/compat.py" vendor
+python3 "$here/compat.py" recovery
 # Check the OTA's own metadata before exporting any image.
 shopt -s nullglob
 packages=(AviumUI-17.2.*-rembrandt-*-Unofficial-Vanilla.zip)

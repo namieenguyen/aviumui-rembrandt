@@ -2,7 +2,15 @@
 
 Experimental source port for **rembrandt**, Xiaomi model **22122RK93C**. The shared device directory is called `rubens`. Always select `lineage_rembrandt-cp4a-userdebug`. The K50, K60 and K60 Pro use different targets.
 
-The source checks pass. The [boot job](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/52819417794) built `boot.img` and `vendor_boot.img`. A complete Android build and a physical K60E boot test are still outstanding. This package contains source patches and build tools. It contains no flashable images.
+**Development only.** [Run 53273583060](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/53273583060) produced a complete OTA. It still rebooted during networking startup on the K60E. The changes below need a new build and hardware testing. This repository contains port scripts and patches.
+
+### K60E compatibility changes
+
+The build retains the Beanpod KeyMint dependencies and the Android 17.2 networking loader change for the rembrandt userdebug kernel 5.10.245. After full sync, `port/compat.py` corrects the Goodix performance path to SPI 3 in the pinned library and init script, labels that sysfs file, and packages the MediaTek video telephony service and both vendor libraries. It drops init references to the absent muxreport and Widevine migration helpers. The Widevine HAL remains enabled. Userspace is arm64 only.
+
+For recovery sideloads, the rembrandt updater now asks libsnapshot to map legacy kernel snapshots. A failed mapping stops the update. Userspace snapshots retain the existing guard. **An older recovery still runs its own updater** and can repeat Error 7 even with a corrected OTA. Testing this change requires the matching boot and vendor_boot images from the new build.
+
+The packaging checks inspect the staged vendor files and extract the recovery updater from `vendor_boot.img`. A successful build still needs a physical boot, fingerprint enrollment and unlock, carrier video calling and recovery installation tests.
 
 ## Parallel ROM build on standard public runners
 

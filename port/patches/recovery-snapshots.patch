@@ -1,0 +1,32 @@
+--- a/aosp/dynamic_partition_control_android.cc
++++ b/aosp/dynamic_partition_control_android.cc
+@@ -195,13 +195,23 @@
+       .force_writable = force_writable,
+       .device_name = device_name};
++  bool success;
+   if (GetVirtualAbFeatureFlag().IsEnabled() && target_supports_snapshot_ &&
+       slot != source_slot_ && force_writable && ExpectMetadataMounted() &&
+       !recovery_fallback_to_direct_update_) {
+-    LOG(ERROR) << "Cannot map snapshotted partition writable directly with "
+-                  "userspace snapshots.";
+-    return false;
+-  }
+-  params.timeout_ms = kMapTimeout;
+-  bool success = CreateLogicalPartition(params, path);
++    // Rembrandt recovery creates dm-snapshots, which must be mapped through
++    // libsnapshot so writes cannot overwrite the source slot's shared extents.
++    if (!IsRecovery() || GetProperty("ro.product.device", "") != "rembrandt" ||
++        GetSnapshotManager()->UpdateUsesSnapuserd()) {
++      LOG(ERROR) << "Cannot map snapshotted partition writable directly with "
++                    "userspace snapshots.";
++      return false;
++    }
++    LOG(INFO) << "Rembrandt recovery mapping dm-snapshot " << device_name;
++    params.timeout_ms = kMapSnapshotTimeout;
++    success = GetSnapshotManager()->MapUpdateSnapshot(params, path);
++  } else {
++    params.timeout_ms = kMapTimeout;
++    success = CreateLogicalPartition(params, path);
++  }
+
+   if (!success) {

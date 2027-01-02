@@ -1,0 +1,121 @@
+--- a/Android.bp
++++ b/Android.bp
+@@ -9,6 +9,87 @@
+         "hardware/xiaomi",
+         "hardware/mediatek/libion_mtk",
+ ],
++}
++
++cc_prebuilt_library_shared {
++    name: "vendor.mediatek.hardware.videotelephony@1.0.rembrandt",
++    stem: "vendor.mediatek.hardware.videotelephony@1.0",
++    owner: "xiaomi",
++    soc_specific: true,
++    compile_multilib: "64",
++    strip: { none: true },
++    target: {
++        android_arm64: {
++            srcs: ["proprietary/vendor/lib64/vendor.mediatek.hardware.videotelephony@1.0.so"],
++            shared_libs: [
++                "libhidlbase",
++                "liblog",
++                "libutils",
++                "libcutils",
++                "libc++",
++                "libc",
++                "libm",
++                "libdl",
++            ],
++        },
++    },
++}
++
++cc_prebuilt_library_shared {
++    name: "vendor.mediatek.hardware.videotelephony@1.0-impl",
++    relative_install_path: "hw",
++    owner: "xiaomi",
++    soc_specific: true,
++    compile_multilib: "64",
++    strip: { none: true },
++    target: {
++        android_arm64: {
++            srcs: ["proprietary/vendor/lib64/hw/vendor.mediatek.hardware.videotelephony@1.0-impl.so"],
++            shared_libs: [
++                "libhidlbase",
++                "libfmq",
++                "vendor.mediatek.hardware.videotelephony@1.0.rembrandt",
++                "libc",
++                "libutils",
++                "libcutils",
++                "liblog",
++                "libbase",
++                "libc++",
++                "libm",
++                "libdl",
++            ],
++        },
++    },
++}
++
++cc_prebuilt_binary {
++    name: "vtservice_hidl",
++    relative_install_path: "hw",
++    owner: "xiaomi",
++    soc_specific: true,
++    compile_multilib: "64",
++    strip: { none: true },
++    target: {
++        android_arm64: {
++            srcs: ["proprietary/vendor/bin/hw/vtservice_hidl"],
++            shared_libs: [
++                "libutils",
++                "libcutils",
++                "liblog",
++                "libbase",
++                "libfmq",
++                "vendor.mediatek.hardware.videotelephony@1.0.rembrandt",
++                "libhardware",
++                "libhwbinder",
++                "libhidlbase",
++                "libhidltransport",
++                "libc++",
++                "libc",
++                "libm",
++                "libdl",
++            ],
++        },
++    },
+ }
+
+ cc_prebuilt_library_shared {
+--- a/mt6895-common-vendor.mk
++++ b/mt6895-common-vendor.mk
+@@ -147,5 +147,4 @@
+     vendor/xiaomi/mt6895-common/proprietary/vendor/etc/init/mtk_agpsd_p.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/mtk_agpsd_p.rc \
+     vendor/xiaomi/mt6895-common/proprietary/vendor/etc/init/mtkrild.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/mtkrild.rc \
+-    vendor/xiaomi/mt6895-common/proprietary/vendor/etc/init/muxreport.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/muxreport.rc \
+     vendor/xiaomi/mt6895-common/proprietary/vendor/etc/init/netdagent.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/netdagent.rc \
+     vendor/xiaomi/mt6895-common/proprietary/vendor/etc/init/nvram_daemon.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/nvram_daemon.rc \
+@@ -183,4 +182,7 @@
+
+ PRODUCT_PACKAGES += \
++    vtservice_hidl \
++    vendor.mediatek.hardware.videotelephony@1.0.rembrandt \
++    vendor.mediatek.hardware.videotelephony@1.0-impl \
+     APUWareApusysServer \
+     APUWareHmpServer \
+--- a/proprietary/vendor/etc/init/android.hardware.drm@1.4-service.widevine.rc
++++ b/proprietary/vendor/etc/init/android.hardware.drm@1.4-service.widevine.rc
+@@ -1,12 +1,4 @@
+ on property:init.svc.mediadrm=running
+     mkdir /data/vendor/mediadrm 0770 media mediadrm
+-    start vendor.move_data_sh
+-
+-service vendor.move_data_sh /system/bin/move_widevine_data.sh
+-    class late_start
+-    user media
+-    group media mediadrm system
+-    disabled
+-    oneshot
+
+ service vendor.drm-widevine-hal-1-4 /vendor/bin/hw/android.hardware.drm@1.4-service.widevine

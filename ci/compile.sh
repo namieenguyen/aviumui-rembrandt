@@ -10,6 +10,7 @@ if ! git -C system/keymaster apply --reverse --check "$patch_file" 2>/dev/null; 
 fi
 touch -c vendor/xiaomi/mt6895-common/Android.bp system/keymaster/Android.bp || exit 1
 bash "$k60e_ci_dir/../port/patch-connectivity.sh" || exit 1
+python3 "$k60e_ci_dir/../port/compat.py" apply || exit 1
 # A restored Ninja record may be newer than the checkout's pinned timestamps.
 touch -c packages/modules/Connectivity/bpf/loader/NetBpfLoad.cpp || exit 1
 export CCACHE_DISABLE=1
@@ -53,6 +54,10 @@ set -eo pipefail
 cd out/target/product/rembrandt
 if [[ $phase == native || $phase == ota ]]; then
   bash "$k60e_ci_dir/check-keymint.sh" vendor
+  python3 "$k60e_ci_dir/../port/compat.py" vendor
+fi
+if [[ $phase == boot || $phase == ota ]]; then
+  python3 "$k60e_ci_dir/../port/compat.py" recovery
 fi
 if [[ $phase == system || $phase == ota ]]; then
   bash "$k60e_ci_dir/check-connectivity.sh" system/apex/com.android.tethering.capex
