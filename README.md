@@ -27,11 +27,13 @@ Select **test** to exercise the same resource limits and parallel workflow on a 
 
 A full Android build is still experimental. Dependencies can overlap across runners. Parallel execution adds sync and transfer overhead and does not pool disk or memory. A runner must fit its own working tree and outputs, and the final runner must fit the combined build. A small transfer test cannot establish whether the full build will fit or finish faster.
 
-### System recovery and packaging
+### Resume OTA packaging
 
-**K60E resume system and package OTA** resumes the [third saved system session](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/52945645676). It reuses the [completed boot, vendor and apps jobs](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/53091545243). Both runs used the same Android revisions, build number 8 and timestamp. The recovery job validates the repository, workflow, run, commit, archive type and artifact IDs pinned in `ci/recovery.json`. An incomplete or expired set stops recovery before compilation. Use **K60E parallel ROM build** for a fresh build after expiration.
+**K60E resume merged OTA** restores the [first OTA session from run 53105600328](https://github.com/namieenguyen/aviumui-rembrandt/actions/runs/53105600328/job/164588929932). That session saved a full build tree after merging the boot, system, vendor and apps work. The second session ran out of disk space while writing two libraries. Recovery uses the earlier complete snapshot and runs `m bacon` again without a second merge. Ninja checks dependencies and may recompile individual files.
 
-After system succeeds, packaging restores the boot tree and merges the three sets of intermediates. Each runner checks the block hashes during download. The workflow preserves unfinished output after a compiler failure or a fourth timeout when possible. Artifacts expire after one day.
+The recovery job checks the repository, workflow, run, commit, archive type and artifact IDs in `ci/recovery.json`. The runner verifies each block during download and keeps the original build number 8 and timestamp. An incomplete or expired checkpoint stops recovery. Use **K60E parallel ROM build** for a fresh build after expiration.
+
+Only the disposable OTA runners use Zstandard level 6, remove additional unused host SDKs and allocate 3 GiB of extra swap. Other phases keep 8 GiB of extra swap. OTA runners also compact smaller Git packs, clear duplicate Git LFS downloads and try Btrfs deduplication of identical large files. The scan is limited to 12 minutes. Disk usage and available memory are logged before compilation and during the build.
 
 The hosted build syncs patched projects first, then toolchains and external sources, then the remaining projects. It frees duplicate Git data between batches and checks all revisions after the final sync. A compacted project is never synced again on the disposable runner. Downloads use three workers and exponential backoff. If a batch fails, the runner waits 90 seconds and retries with one worker, skipping pinned commits already available.
 

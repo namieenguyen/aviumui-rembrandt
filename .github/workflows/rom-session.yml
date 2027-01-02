@@ -72,22 +72,15 @@ jobs:
         with:
           mode: restore
           checkpoint: ${{ inputs.previous }}
-      - name: Invalidate inputs changed since the original build
-        if: startsWith(inputs.previous, 'prior-')
-        working-directory: ${{ runner.temp }}/android
-        run: |
-          # Source sync pins mtimes to BUILD_EPOCH. Make the changed files
-          # newer than the imported output on the first recovery runner only.
-          touch -c vendor/xiaomi/mt6895-common/proprietary/vendor/lib64/libudf.so \
-            packages/apps/MoonWidget/app/src/main/java/org/exthm/moonwidget/BatteryWidgetProvider.kt
       - name: Merge missing Soong intermediates from the other three jobs
-        if: inputs.phase == 'ota' && inputs.session == 1
+        if: inputs.phase == 'ota' && inputs.session == 1 && !startsWith(inputs.previous, 'prior-k60e-stage-ota-')
         uses: ./.github/actions/checkpoint
-        env:
-          IMPORT_TOKEN: ${{ contains(inputs.intermediates, 'prior-') && github.token || '' }}
         with:
           mode: merge
           checkpoint: ${{ inputs.intermediates }}
+      - name: Share identical files on the OTA build volume
+        if: inputs.phase == 'ota' && env.CHECKPOINT_TEST != 'true'
+        run: bash ci/ota-space.sh
       - name: Compile and check ${{ inputs.phase }}
         id: compile
         shell: bash

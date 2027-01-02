@@ -1,4 +1,4 @@
-"""Verify a paused system build and the three completed partitions before recovery."""
+"""Verify the full OTA checkpoint saved after merging all four builds."""
 import io
 import json
 import os
@@ -56,12 +56,14 @@ def main():
                      if not a['expired']}
         for name, mode in source['checkpoints'].items():
             phase = name.split('-')[2]
+            if phase != 'ota' or mode != 'restore' or name.endswith('-unfinished'):
+                raise ValueError('Expected a full, paused OTA checkpoint')
             if phase in checkpoints:
                 raise ValueError(f'Duplicate phase {phase}')
             verify(name, mode, source, artifacts)
             checkpoints[phase] = 'prior-' + name
-    if set(checkpoints) != {'system', 'boot', 'native', 'apps'}:
-        raise ValueError('Expected all four phases')
+    if set(checkpoints) != {'ota'}:
+        raise ValueError('Missing OTA checkpoint')
     with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
         print(f"build_id={prior['build_id']}", file=out)
         for phase, checkpoint in checkpoints.items():

@@ -1,4 +1,4 @@
-name: K60E resume system and package OTA
+name: K60E resume merged OTA
 on:
   workflow_dispatch:
 permissions:
@@ -13,10 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      boot: ${{ steps.source.outputs.boot }}
-      system: ${{ steps.source.outputs.system }}
-      native: ${{ steps.source.outputs.native }}
-      apps: ${{ steps.source.outputs.apps }}
+      ota: ${{ steps.source.outputs.ota }}
       build_id: ${{ steps.source.outputs.build_id }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -26,21 +23,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 ci/recover.py
-  system:
-    needs: start
-    uses: ./.github/workflows/rom-phase.yml
-    with:
-      phase: system
-      previous: ${{ needs.start.outputs.system }}
-      build_id: ${{ needs.start.outputs.build_id }}
   ota:
-    needs: [start, system]
+    needs: start
     uses: ./.github/workflows/rom-phase.yml
     with:
       phase: ota
       build_id: ${{ needs.start.outputs.build_id }}
-      previous: ${{ needs.start.outputs.boot }}
-      intermediates: >-
-        ${{ needs.system.outputs.checkpoint }}
-        ${{ needs.start.outputs.native }}
-        ${{ needs.start.outputs.apps }}
+      previous: ${{ needs.start.outputs.ota }}

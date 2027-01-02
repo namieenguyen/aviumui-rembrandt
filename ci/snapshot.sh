@@ -19,6 +19,7 @@ import os
 
 base = Path(".repo/project-objects").resolve()
 total = 0
+threshold_mib = 2 if os.environ.get("PHASE") == "ota" else 32
 for folder in sorted(base.glob("**/objects/pack")):
     if not folder.resolve().is_relative_to(base):
         continue
@@ -27,7 +28,7 @@ for folder in sorted(base.glob("**/objects/pack")):
         continue
     packs = sorted(folder.glob("*.pack"))
     size = sum(p.stat().st_size for p in packs)
-    if size < 32 * 1024**2:
+    if size < threshold_mib * 1024**2:
         continue
     # Point Git explicitly at this object store. Repo keeps its actual refs
     # in a separate directory. Enumerate objects independently of those refs.
@@ -50,4 +51,9 @@ for folder in sorted(base.glob("**/objects/pack")):
     total += size
 print(f"Processed {total / 1024**3:.1f} GiB of Git object packs.")
 PY
+if [[ ${PHASE:-} == ota && ${1:-} != interim ]]; then
+  # The checked-out LFS files stay in place. No more Git fetches on this VM.
+  find .repo/projects .repo/project-objects -type f -path '*/lfs/objects/*' -delete
+  sync -f .
+fi
 df -h .

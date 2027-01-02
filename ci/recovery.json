@@ -3,23 +3,12 @@
   "build_id": "1798650488-8",
   "sources": [
     {
-      "id": 52945645676,
-      "sha": "f10d7d030b64b9fbbf4f06bb45ffbc348e45d397",
-      "number": 2,
+      "id": 53105600328,
+      "sha": "554b9a29ee0a1697059979633bf4b39c90e7e4de",
+      "number": 4,
       "workflow": "recover.yml",
       "checkpoints": {
-        "k60e-stage-system-3-1": "restore"
-      }
-    },
-    {
-      "id": 53091545243,
-      "sha": "c563dacc987fc4ee97fa28b18be8a01d7c86b835",
-      "number": 3,
-      "workflow": "recover.yml",
-      "checkpoints": {
-        "k60e-stage-boot-1-1": "restore",
-        "k60e-stage-native-1-1": "merge",
-        "k60e-stage-apps-1-1": "merge"
+        "k60e-stage-ota-1-1": "restore"
       }
     }
   ]
